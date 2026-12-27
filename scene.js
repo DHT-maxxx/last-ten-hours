@@ -8,11 +8,16 @@
 
   const W = 900, H = 460;
   const RX = 175, RY = 155, RW = 550, RH = 275; // 小屋主体（交互坐标锚点，勿改）
-  const BG_SRC = 'assets/shelter-bg.png';
+  const CALM_SRC = 'assets/shelter-calm.png';   // 灾变前：完好城市、黄昏微光
+  const BG_SRC = 'assets/shelter-bg.png';       // 灾变后：火海、血月、焦土
+  const calmImg = new Image();
   const bgImg = new Image();
-  let bgReady = false;
+  let calmReady = false, bgReady = false;
+  calmImg.onload = () => { calmReady = true; };
+  calmImg.onerror = () => { calmReady = false; };
   bgImg.onload = () => { bgReady = true; };
   bgImg.onerror = () => { bgReady = false; };
+  calmImg.src = CALM_SRC;
   bgImg.src = BG_SRC;
   let S = null;
   let doorMax = 140, cap = 100, used = 0, ruin = 0, weather = 'clear', uiScale = 1;
@@ -1367,16 +1372,27 @@
 
   /* ---------------- AI 底图 + 动态叠加层 ---------------- */
   function drawBackdrop(ctx, lit, now, disaster, ruinV) {
-    ctx.drawImage(bgImg, 0, 0, W, H);
+    // 背景随进程演进：准备期是完好城市，末段开始渗火，灾变后彻底烧成火海焦土
+    // ruin: 准备期 0.06→0.40，灾变后 0.40→1.00
+    const blend = disaster
+      ? 0.45 + 0.55 * smooth(clamp((ruinV - 0.40) / 0.32, 0, 1))
+      : smooth(clamp((ruinV - 0.26) / 0.14, 0, 1)) * 0.18;
 
-    // 破败显影：准备期冷色压抑、火海收敛；灾变后随 ruin 逐渐释放地狱火光
-    const calm = 1 - smooth(clamp((ruinV - 0.06) / 0.55, 0, 1));
-    if (calm > 0.01) {
-      ctx.fillStyle = `rgba(10,16,30,${0.22 * calm})`;
+    if (calmReady) ctx.drawImage(calmImg, 0, 0, W, H);
+    else if (bgReady) ctx.drawImage(bgImg, 0, 0, W, H);
+    if (blend > 0.005 && bgReady) {
+      ctx.save();
+      ctx.globalAlpha = blend;
+      ctx.drawImage(bgImg, 0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 准备期随时间推进微微转冷压暗，酝酿山雨欲来；灾变后淡出
+    const tension = clamp((ruinV - 0.06) / 0.34, 0, 1);
+    const calmTint = (1 - blend) * (0.04 + 0.12 * tension);
+    if (calmTint > 0.005) {
+      ctx.fillStyle = `rgba(10,16,30,${calmTint})`;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = `rgba(6,10,20,${0.14 * calm})`;
-      ctx.fillRect(0, 0, 175, H);
-      ctx.fillRect(725, 0, 175, H);
     }
 
     // 熄灯时压暗两扇窗与屋内，突出「最后一盏灯灭了」
@@ -1424,13 +1440,13 @@
       glow(ctx, 692, 138 + bob, 22, [110, 168, 216], 0.18);
     }
 
-    // 两侧火海呼吸闪烁
-    if (disaster || ruinV > 0.4) {
+    // 两侧火海呼吸闪烁（随底图淡入才出现）
+    if (blend > 0.15) {
       const f = 0.5 + 0.5 * Math.sin(now * 0.003) * Math.sin(now * 0.007 + 1);
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      glow(ctx, 70, 320, 150, [230, 90, 40], (0.07 + 0.08 * f) * ruinV);
-      glow(ctx, 830, 320, 150, [230, 90, 40], (0.07 + 0.08 * (1 - f)) * ruinV);
+      glow(ctx, 70, 320, 150, [230, 90, 40], (0.07 + 0.08 * f) * blend);
+      glow(ctx, 830, 320, 150, [230, 90, 40], (0.07 + 0.08 * (1 - f)) * blend);
       ctx.restore();
     }
   }
@@ -1447,7 +1463,7 @@
     const disaster = S.phase === 'disaster' || S.phase === 'victory';
     const wet = weather === 'rain' || weather === 'storm';
 
-    if (bgReady) {
+    if (calmReady || bgReady) {
       drawBackdrop(ctx, lit, now, disaster, ruin);
       drawRain(ctx, now, weather, daylight);
       drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards);
