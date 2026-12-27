@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>最后十小时 · 重生者末日生存</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">◈</div>
+      <div class="brand-text">
+        <h1>最后十小时</h1>
+        <p>LAST TEN HOURS · 我已经死过一次</p>
+      </div>
+    </div>
+
+    <div class="clock-block" id="clock-block">
+      <div class="clock-label" id="clock-label">距城市沦陷</div>
+      <div class="clock-value" id="clock-value">10:00:00</div>
+      <div class="clock-sub" id="clock-sub">准备阶段 · 抓紧时间</div>
+    </div>
+
+    <div class="controls">
+      <div class="speed-group" id="speed-group">
+        <button data-speed="0" title="暂停">⏸</button>
+        <button data-speed="1" class="active" title="正常速度">1×</button>
+        <button data-speed="2" title="二倍速">2×</button>
+        <button data-speed="4" title="四倍速">4×</button>
+      </div>
+      <button class="ctrl-btn" id="btn-notes" title="查看前世笔记">前世笔记</button>
+      <button class="ctrl-btn" id="btn-save" title="手动存档">存档</button>
+      <button class="ctrl-btn danger" id="btn-reset" title="重新开始">重开</button>
+    </div>
+  </header>
+
+  <section class="vitals" id="vitals"></section>
+
+  <main class="stage">
+    <div class="scene-wrap">
+      <div class="scene-frame">
+        <canvas id="scene" width="900" height="460"></canvas>
+        <div class="scene-badge" id="scene-badge">准备阶段</div>
+        <div class="scene-tip" id="scene-tip">点击屋内设施可进行操作</div>
+      </div>
+      <div class="quickbar" id="quickbar"></div>
+      <div class="scene-caption" id="scene-caption">窗外还很安静。可我知道，十小时后这里会变成地狱。</div>
+    </div>
+
+    <aside class="panel">
+      <nav class="tabs" id="tabs">
+        <button data-tab="shop" class="active">采购</button>
+        <button data-tab="build">建造</button>
+        <button data-tab="craft">合成</button>
+        <button data-tab="drone">无人机</button>
+        <button data-tab="storage">仓库</button>
+        <button data-tab="log">日志</button>
+      </nav>
+      <div class="panel-body" id="panel-body"></div>
+    </aside>
+  </main>
+
+  <footer class="logbar">
+    <span class="logbar-title">实时记录</span>
+    <div class="logbar-list" id="logbar-list"></div>
+  </footer>
+</div>
+
+<div class="modal hidden" id="modal">
+  <div class="modal-mask" id="modal-mask"></div>
+  <div class="modal-card" id="modal-card"></div>
+</div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
