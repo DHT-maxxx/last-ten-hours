@@ -41,12 +41,19 @@
 
   <main class="stage">
     <div class="scene-wrap">
-      <div class="scene-frame">
+      <div class="scene-frame" id="scene-frame" data-view="fit">
         <div class="scene-scroll" id="scene-scroll">
           <canvas id="scene" width="900" height="460"></canvas>
         </div>
         <div class="scene-badge" id="scene-badge">准备阶段</div>
-        <div class="scene-tip" id="scene-tip">点击屋内设施可进行操作</div>
+        <div class="scene-tools">
+          <span class="scene-tip" id="scene-tip">点击屋内设施可进行操作</span>
+          <button class="scene-view-btn" id="btn-view" title="放大查看，可按住鼠标左右拖动">🔍 放大</button>
+        </div>
+        <div class="scene-pan-hint" id="pan-hint">
+          <span class="hint-desktop">按住鼠标左右拖动查看小屋 · 滚轮也可平移</span>
+          <span class="hint-touch">← 左右滑动查看小屋 →</span>
+        </div>
       </div>
       <div class="quickbar" id="quickbar"></div>
       <div class="scene-caption" id="scene-caption">窗外还很安静。可我知道，十小时后这里会变成地狱。</div>

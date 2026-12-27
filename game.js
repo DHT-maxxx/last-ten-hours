@@ -18,6 +18,7 @@
   let flashDoor = 0;
   let zeds = [];
   let lastPanelHTML = '';
+  let viewMode = window.innerWidth <= 640 ? 'zoom' : 'fit';
   let lastQuickHTML = '';
 
   /* -------------------- 工具 -------------------- */
@@ -967,7 +968,7 @@
       flash: flashDoor,
       ruin: ruinLevel(),
       weather: (S.weather && S.weather.type) || 'clear',
-      uiScale: window.innerWidth <= 640 ? 1.4 : 1
+      uiScale: viewMode === 'zoom' ? 1.4 : 1
     });
     if (flashDoor > 0.02) flashDoor *= 0.94;
   }
@@ -992,6 +993,63 @@
       }
     }
   });
+
+  /* -------------------- 视野切换 / 鼠标拖动平移 -------------------- */
+  const sceneFrame = $('scene-frame');
+  const sceneScroll = $('scene-scroll');
+  const btnView = $('btn-view');
+
+  function setView(mode) {
+    viewMode = mode;
+    sceneFrame.dataset.view = mode;
+    btnView.textContent = mode === 'zoom' ? '⤢ 全景' : '🔍 放大';
+    btnView.title = mode === 'zoom' ? '切换为全景适配（一屏看全屋子）' : '放大查看（可按住鼠标左右拖动）';
+    if (mode === 'fit') sceneScroll.scrollLeft = 0;
+  }
+  setView(viewMode);
+  btnView.onclick = () => setView(viewMode === 'zoom' ? 'fit' : 'zoom');
+
+  // 桌面端按住鼠标拖动平移（触摸端保留原生滑动）
+  let panDown = false, panStartX = 0, panStartLeft = 0, panMoved = false;
+  sceneScroll.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (sceneScroll.scrollWidth <= sceneScroll.clientWidth) return;
+    panDown = true;
+    panMoved = false;
+    panStartX = e.clientX;
+    panStartLeft = sceneScroll.scrollLeft;
+    try { sceneScroll.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  sceneScroll.addEventListener('pointermove', (e) => {
+    if (!panDown) return;
+    const dx = e.clientX - panStartX;
+    if (Math.abs(dx) > 4) {
+      panMoved = true;
+      sceneScroll.classList.add('panning');
+      sceneScroll.scrollLeft = panStartLeft - dx;
+    }
+  });
+  function endPan() {
+    if (!panDown) return;
+    panDown = false;
+    sceneScroll.classList.remove('panning');
+    if (panMoved) {
+      // 拖动后吞掉紧随的 click，避免误触屋内设施
+      const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      sceneScroll.addEventListener('click', swallow, true);
+      setTimeout(() => sceneScroll.removeEventListener('click', swallow, true), 60);
+    }
+  }
+  sceneScroll.addEventListener('pointerup', endPan);
+  sceneScroll.addEventListener('pointercancel', endPan);
+  // 滚轮上下滚动也可用来左右平移画面
+  sceneScroll.addEventListener('wheel', (e) => {
+    if (sceneScroll.scrollWidth <= sceneScroll.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      sceneScroll.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
 
   /* -------------------- 全局事件绑定 -------------------- */
   $('speed-group').addEventListener('click', (e) => {

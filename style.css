@@ -147,10 +147,18 @@ body[data-phase="disaster"] .scene-frame {
   border-color: #5a2b28;
   box-shadow: 0 18px 48px rgba(0,0,0,.65), inset 0 0 0 1px rgba(232,82,74,.16), 0 0 0 3px rgba(80,14,12,.2);
 }
-.scene-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; }
-.scene-scroll::-webkit-scrollbar { height: 5px; }
-.scene-scroll::-webkit-scrollbar-thumb { background: #4a3a30; border-radius: 4px; }
-#scene { display: block; width: 100%; height: auto; cursor: crosshair; }
+.scene-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+.scene-scroll.panning { cursor: grabbing; }
+.scene-scroll::-webkit-scrollbar { height: 6px; }
+.scene-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,.28); }
+.scene-scroll::-webkit-scrollbar-thumb { background: #7a5638; border-radius: 4px; }
+.scene-scroll::-webkit-scrollbar-thumb:hover { background: var(--amber-deep); }
+/* 全景：一屏看全屋子；放大：拉宽到可读尺寸，可左右拖动平移 */
+.scene-frame[data-view="fit"] #scene { width: 100%; height: auto; }
+.scene-frame[data-view="zoom"] #scene { width: 1280px; max-width: none; height: auto; }
+#scene { display: block; cursor: crosshair; }
+.scene-frame[data-view="zoom"] #scene { cursor: grab; }
+.scene-scroll.panning #scene { cursor: grabbing; }
 .scene-frame::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255,220,160,.06), inset 0 0 46px rgba(0,0,0,.45);
@@ -164,11 +172,30 @@ body[data-phase="disaster"] .scene-frame {
 body[data-phase="disaster"] .scene-badge {
   border-color: rgba(232,82,74,.55); color: #ff9088; background: rgba(28,8,8,.82);
 }
+.scene-tools {
+  position: absolute; top: 9px; right: 10px; z-index: 2;
+  display: flex; align-items: center; gap: 6px;
+}
 .scene-tip {
-  position: absolute; top: 9px; right: 10px;
   font-size: 9px; padding: 3px 8px; border-radius: 4px;
   background: rgba(8,10,14,.76); color: var(--muted); border: 1px solid rgba(255,255,255,.08);
+  white-space: nowrap;
 }
+.scene-view-btn {
+  font-size: 9px; padding: 3px 9px; border-radius: 4px;
+  background: rgba(245,173,82,.16); color: var(--amber); border: 1px solid rgba(245,173,82,.5);
+  white-space: nowrap;
+}
+.scene-view-btn:hover { background: rgba(245,173,82,.28); }
+.scene-pan-hint { display: none; }
+.scene-frame[data-view="zoom"] .scene-pan-hint {
+  display: block;
+  position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); z-index: 3;
+  font-size: 10px; letter-spacing: .5px; padding: 3px 10px; border-radius: 10px;
+  background: rgba(8,10,14,.82); color: var(--muted); border: 1px solid rgba(245,173,82,.32);
+  pointer-events: none; white-space: nowrap;
+}
+.scene-pan-hint .hint-touch { display: none; }
 .quickbar { display: flex; flex-wrap: wrap; gap: 5px; }
 .qbtn {
   background: var(--panel); border: 1px solid var(--line); color: var(--text);
@@ -360,19 +387,16 @@ body[data-phase="disaster"] .scene-caption {
   .vital.stat small { font-size: 10px; }
   .vital-bar { height: 4px; }
 
-  /* 主画面：画布按 900 宽等比放大到可读尺寸，横向滑动查看 */
+  /* 主画面：默认放大到可读尺寸，左右滑动查看；点“全景”可一屏看全 */
   .scene-frame { border-radius: 8px; }
   .scene-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  #scene { width: 820px; max-width: none; }
+  .scene-frame[data-view="zoom"] #scene { width: 820px; }
+  .scene-frame[data-view="fit"] #scene { width: 100%; }
   .scene-badge { font-size: 11px; padding: 5px 10px; }
-  .scene-tip { font-size: 11px; padding: 5px 9px; }
-  .scene-frame::before {
-    content: '← 左右滑动查看小屋 →';
-    position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); z-index: 3;
-    font-size: 10px; letter-spacing: .5px; padding: 3px 10px; border-radius: 10px;
-    background: rgba(8,10,14,.8); color: var(--muted); border: 1px solid rgba(242,169,75,.3);
-    pointer-events: none;
-  }
+  .scene-tip { display: none; }
+  .scene-view-btn { font-size: 11px; padding: 5px 10px; }
+  .scene-pan-hint .hint-desktop { display: none; }
+  .scene-pan-hint .hint-touch { display: inline; }
   .quickbar { gap: 5px; }
   .qbtn { padding: 7px 9px; font-size: 12px; gap: 5px; }
   .qbtn .qcost { font-size: 10px; }
@@ -420,5 +444,5 @@ body[data-phase="disaster"] .scene-caption {
 /* 超窄屏（老手机） */
 @media (max-width: 400px) {
   .vitals { grid-template-columns: repeat(2, 1fr); }
-  #scene { width: 760px; }
+  .scene-frame[data-view="zoom"] #scene { width: 760px; }
 }
