@@ -1,10 +1,10 @@
 :root {
-  --bg: #0a0c10;
+  --bg: #080a0e;
   --bg-soft: #11151b;
-  --panel: #161b22;
-  --panel-2: #1c222b;
-  --line: #2a313c;
-  --line-soft: #222833;
+  --panel: #141920;
+  --panel-2: #1a202a;
+  --line: #2b323e;
+  --line-soft: #212732;
   --text: #e6e2d8;
   --muted: #909aa8;
   --dim: #667080;
@@ -19,7 +19,14 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; }
+html, body {
+  margin: 0; padding: 0; background: var(--bg); color: var(--text);
+  font-family: var(--sans); font-size: 13px;
+  background-image:
+    radial-gradient(ellipse 900px 480px at 50% -10%, rgba(242,169,75,.055), transparent 70%),
+    radial-gradient(ellipse 700px 500px at 100% 100%, rgba(110,168,216,.035), transparent 70%);
+  background-attachment: fixed;
+}
 button { font-family: inherit; cursor: pointer; }
 button:disabled { opacity: .42; cursor: not-allowed; }
 .hidden { display: none !important; }
@@ -105,14 +112,20 @@ button:disabled { opacity: .42; cursor: not-allowed; }
 .stage { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); gap: 10px; align-items: start; }
 .scene-wrap { display: flex; flex-direction: column; gap: 8px; }
 .scene-frame {
-  position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
-  background: #0d1117; box-shadow: inset 0 0 60px rgba(0,0,0,.5);
+  position: relative; border: 1px solid #3a3630; border-radius: 10px; overflow: hidden;
+  background: #0d1117;
+  box-shadow: 0 18px 46px rgba(0,0,0,.55), inset 0 0 0 1px rgba(242,169,75,.08), 0 0 0 4px rgba(0,0,0,.25);
 }
 #scene { display: block; width: 100%; height: auto; cursor: crosshair; }
+.scene-frame::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255,220,160,.06), inset 0 0 42px rgba(0,0,0,.45);
+}
 .scene-badge {
-  position: absolute; top: 10px; left: 12px;
-  font-size: 10px; letter-spacing: 1px; padding: 4px 9px; border-radius: 4px;
-  background: rgba(10,12,16,.72); border: 1px solid rgba(242,169,75,.35); color: var(--amber);
+  position: absolute; top: 12px; left: 13px; z-index: 2;
+  font-size: 10px; letter-spacing: 1px; padding: 4px 10px; border-radius: 4px;
+  background: rgba(10,12,16,.78); border: 1px solid rgba(242,169,75,.42); color: var(--amber);
+  backdrop-filter: blur(4px);
 }
 .scene-tip {
   position: absolute; top: 10px; right: 12px;

@@ -138,7 +138,7 @@ const BUILDINGS = [
     ]
   },
   {
-    id: 'purifier', name: '净水器', max: 1, pos: [418, 344, 62, 74], req: { generator: 1 },
+    id: 'purifier', name: '净水器', max: 1, pos: [346, 286, 62, 50], req: { generator: 1 },
     desc: '把浑浊的水过滤成能喝的水，减少外出与交易依赖。',
     levels: [
       { cost: { metal: 6, parts: 2 }, time: 35, label: '过滤净水器', effect: '每 150 分钟产饮用水 3（重力过滤，不耗电）' }
