@@ -8,6 +8,12 @@
 
   const W = 900, H = 460;
   const RX = 175, RY = 155, RW = 550, RH = 275; // 小屋主体（交互坐标锚点，勿改）
+  const BG_SRC = 'assets/shelter-bg.png';
+  const bgImg = new Image();
+  let bgReady = false;
+  bgImg.onload = () => { bgReady = true; };
+  bgImg.onerror = () => { bgReady = false; };
+  bgImg.src = BG_SRC;
   let S = null;
   let doorMax = 140, cap = 100, used = 0, ruin = 0, weather = 'clear', uiScale = 1;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1359,6 +1365,76 @@
     }
   }
 
+  /* ---------------- AI 底图 + 动态叠加层 ---------------- */
+  function drawBackdrop(ctx, lit, now, disaster, ruinV) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
+
+    // 破败显影：准备期冷色压抑、火海收敛；灾变后随 ruin 逐渐释放地狱火光
+    const calm = 1 - smooth(clamp((ruinV - 0.06) / 0.55, 0, 1));
+    if (calm > 0.01) {
+      ctx.fillStyle = `rgba(10,16,30,${0.22 * calm})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(6,10,20,${0.14 * calm})`;
+      ctx.fillRect(0, 0, 175, H);
+      ctx.fillRect(725, 0, 175, H);
+    }
+
+    // 熄灯时压暗两扇窗与屋内，突出「最后一盏灯灭了」
+    if (lit) {
+      const lx = 465, ly = 222;
+      const fl = 0.95 + Math.sin(now * 0.004) * 0.05;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      glow(ctx, lx, 285, 300, [255, 178, 90], 0.17 * fl);
+      glow(ctx, 253, 265, 120, [242, 169, 75], 0.13);
+      glow(ctx, 690, 265, 120, [242, 169, 75], 0.13);
+      ctx.restore();
+      for (let i = 0; i < 18; i++) {
+        const px = lx + (hash(i * 4.3) - 0.5) * 210;
+        const py = ly + ((now * 0.008 + hash(i * 7.1) * 190) % 190);
+        ctx.fillStyle = `rgba(255,224,160,${0.10 + hash(i) * 0.16})`;
+        ctx.beginPath(); ctx.arc(px, py, 0.8 + hash(i * 2) * 0.9, 0, 7); ctx.fill();
+      }
+    } else {
+      // 灯灭时保留余温：把暖光窗压成暗橙余烬，而非死黑
+      for (const [wx, wy, ww, wh] of [[197, 220, 113, 90], [635, 220, 110, 90]]) {
+        ctx.fillStyle = 'rgba(18,12,10,0.42)';
+        ctx.fillRect(wx, wy, ww, wh);
+      }
+      ctx.fillStyle = 'rgba(8,10,16,0.18)';
+      ctx.fillRect(RX, RY, RW, RH);
+    }
+
+    // 设施动态反馈（柔光，与写实底图融合，不画矢量方块）
+    if (S.build.stove > 0) {
+      const f = 0.7 + 0.3 * Math.sin(now * 0.015);
+      glow(ctx, 536, 382, 26, [240, 120, 50], 0.22 * f);
+    }
+    if (S.build.garden > 0 && lit) glow(ctx, 370, 376, 44, [120, 190, 110], 0.09);
+    if (S.build.generator > 0 && S.genOn) {
+      for (let i = 0; i < 4; i++) {
+        const py = 350 - i * 10 - ((now * 0.015) % 10);
+        const px = 715 + Math.sin(now * 0.002 + i) * (2 + i * 2);
+        ctx.fillStyle = `rgba(200,200,195,${0.18 * (1 - i / 5)})`;
+        ctx.beginPath(); ctx.arc(px, py, 2.5 + i * 1.4, 0, 7); ctx.fill();
+      }
+    }
+    if (S.build.drone > 0) {
+      const bob = S.busy ? -16 + Math.sin(now * 0.01) * 3 : 0;
+      glow(ctx, 692, 138 + bob, 22, [110, 168, 216], 0.18);
+    }
+
+    // 两侧火海呼吸闪烁
+    if (disaster || ruinV > 0.4) {
+      const f = 0.5 + 0.5 * Math.sin(now * 0.003) * Math.sin(now * 0.007 + 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      glow(ctx, 70, 320, 150, [230, 90, 40], (0.07 + 0.08 * f) * ruinV);
+      glow(ctx, 830, 320, 150, [230, 90, 40], (0.07 + 0.08 * (1 - f)) * ruinV);
+      ctx.restore();
+    }
+  }
+
   /* ---------------- 主入口 ---------------- */
   function render(ctx, state, env) {
     S = state;
@@ -1370,6 +1446,25 @@
     const now = env.now, daylight = env.daylight, lit = env.lampOn;
     const disaster = S.phase === 'disaster' || S.phase === 'victory';
     const wet = weather === 'rain' || weather === 'storm';
+
+    if (bgReady) {
+      drawBackdrop(ctx, lit, now, disaster, ruin);
+      drawRain(ctx, now, weather, daylight);
+      drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards);
+      drawEavesRain(ctx, now, weather);
+      if (env.flash > 0.02) {
+        ctx.fillStyle = `rgba(224,90,82,${env.flash * 0.18})`;
+        ctx.fillRect(RX, RY, RW, RH);
+      }
+      drawLightning(ctx, now, weather);
+      drawVignette(ctx, lit, disaster, ruin, weather);
+      drawTags(ctx, lit);
+      if (wet) {
+        ctx.fillStyle = weather === 'storm' ? 'rgba(18,28,44,0.08)' : 'rgba(30,42,58,0.05)';
+        ctx.fillRect(0, 0, W, H);
+      }
+      return;
+    }
 
     drawSky(ctx, daylight, env.hour, now, disaster, ruin, weather);
     drawSkyline(ctx, daylight, now, disaster, ruin);

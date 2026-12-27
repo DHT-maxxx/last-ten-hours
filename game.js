@@ -137,6 +137,19 @@
   }
 
   /* -------------------- 初始化 -------------------- */
+  function spawnZeds() {
+    zeds = [];
+    for (let i = 0; i < 14; i++) {
+      zeds.push({
+        side: i % 2 === 0 ? -1 : 1,
+        x: i % 2 === 0 ? rnd(20, 160) : rnd(760, 880),
+        y: rnd(310, 415),
+        phase: rnd(0, Math.PI * 2),
+        speed: rnd(0.4, 1.1),
+        size: rnd(0.85, 1.15)
+      });
+    }
+  }
   function newGame(meta) {
     const m = meta || { deaths: 0, extraNotes: [], bonusCash: 0 };
     const inv = {};
@@ -172,17 +185,7 @@
     };
 
     for (const loc of LOCATIONS) S.stock[loc.id] = Object.assign({}, loc.stock);
-    zeds = [];
-    for (let i = 0; i < 14; i++) {
-      zeds.push({
-        side: i % 2 === 0 ? -1 : 1,
-        x: i % 2 === 0 ? rnd(20, 160) : rnd(760, 880),
-        y: rnd(310, 415),
-        phase: rnd(0, Math.PI * 2),
-        speed: rnd(0.4, 1.1),
-        size: rnd(0.85, 1.15)
-      });
-    }
+    spawnZeds();
 
     log('你从十小时前醒来。桌上的日历没变，可你已经死过' + S.deaths + '次。', 'good');
     renderAll();
@@ -946,6 +949,7 @@
       S.speed = 1;
       S.busy = null; // 不恢复未完成的动作
       if (S.phase === 'dead' || S.phase === 'victory') S.phase = 'disaster';
+      spawnZeds(); // 读档时重建丧尸实例，避免渲染中断
       return true;
     } catch (e) { return false; }
   }
