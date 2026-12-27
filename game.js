@@ -156,6 +156,10 @@
     for (const k of MATERIAL_KEYS) inv[k] = 0;
     inv.food = 4;
     inv.water = 4;
+    // 重生带回的启动工具箱：足够先钉窗再搭「储物货架 Lv1」（或反过来），
+    // 避免照预言囤满食物后仓库锁死、买不进木材而无从扩容
+    inv.wood = 16;
+    inv.metal = 8;
 
     S = {
       time: 0,
@@ -180,7 +184,7 @@
       weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
-      flags: { breached: 0, disaster: false, wave3: false, wave5: false, firstDark: false },
+      flags: { breached: 0, disaster: false, wave3: false, wave5: false, firstDark: false, victory: false },
       tab: 'shop'
     };
 
@@ -267,10 +271,11 @@
       S.produce.garden += step;
       if (S.produce.garden >= period) {
         S.produce.garden = 0;
-        if (S.inv.water >= 1 && usedCap() < capacity()) {
+        const yieldVeg = [0, 2, 3, 4][S.build.garden];
+        if (S.inv.water >= 1 && usedCap() - 1 + yieldVeg <= capacity()) {
           S.inv.water -= 1;
-          S.inv.veg += [0, 2, 3, 4][S.build.garden];
-          log(`种植箱收获鲜菜 ×${[0, 2, 3, 4][S.build.garden]}。`, 'good');
+          S.inv.veg += yieldVeg;
+          log(`种植箱收获鲜菜 ×${yieldVeg}。`, 'good');
         } else if (S.inv.water < 1) {
           log('种植箱缺水，菜苗停住了。', 'warn');
         }
@@ -280,7 +285,7 @@
       S.produce.purifier += step;
       if (S.produce.purifier >= 150) {
         S.produce.purifier = 0;
-        if (usedCap() < capacity()) {
+        if (usedCap() + 3 <= capacity()) {
           S.inv.water += 3;
           log('净水器滴答滴答，攒下饮用水 ×3。', 'good');
         }
@@ -293,8 +298,8 @@
     // 灾变后：尸群与门窗
     if (S.phase === 'disaster') hordeTick(step);
 
-    // 结局
-    if (S.phase === 'disaster' && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) {
+    // 结局（胜利只触发一次，点「继续无尽生存」后不再重复弹窗）
+    if (S.phase === 'disaster' && !S.flags.victory && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) {
       triggerVictory();
     }
     if (v.health <= 0) die('身体撑不住了');
@@ -320,7 +325,8 @@
   function hordeTick(step) {
     const after = S.time - PREP_MINUTES;
     const day = Math.floor(after / 1440) + 1;
-    const hour = (after % 1440) / 60;
+    // 与 renderScene 同一时钟基准：灾变发生在傍晚 18:00，之后每过 1 小时推进 1 小时
+    const hour = (18 + after / 60) % 24;
     const night = hour < 6 || hour >= 19;
 
     // 第 3 夜 / 第 5 夜尸潮高峰
@@ -415,6 +421,7 @@
   function triggerVictory() {
     S.phase = 'victory';
     S.speed = 0;
+    S.flags.victory = true;
     log('【黎明】第七天清晨，救援直升机掠过楼顶，循着那盏没灭的灯找到了你。', 'good');
     showModal(`
       <h2>黎明 · 你活下来了</h2>
@@ -451,7 +458,7 @@
     const price = loc.price[item];
     const n = Math.min(qty, stock, Math.floor(S.cash / price), capacity() - usedCap());
     if (n <= 0) {
-      toast(capacity() - usedCap() <= 0 ? '仓库满了，先摆货架！' : stock <= 0 ? '这里已经抢空了' : '现金不够或买不到');
+      toast(capacity() - usedCap() <= 0 ? '仓库满了：去「建造」搭储物货架扩容，或吃喝消耗腾出空间' : stock <= 0 ? '这里已经抢空了' : '现金不够或买不到');
       return;
     }
     const total = n * price;
@@ -949,6 +956,8 @@
       S.speed = 1;
       S.busy = null; // 不恢复未完成的动作
       if (S.phase === 'dead' || S.phase === 'victory') S.phase = 'disaster';
+      S.flags = S.flags || {};
+      if (S.flags.victory === undefined && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) S.flags.victory = true;
       spawnZeds(); // 读档时重建丧尸实例，避免渲染中断
       return true;
     } catch (e) { return false; }
