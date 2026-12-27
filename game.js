@@ -613,6 +613,7 @@
   }
 
   function renderClock() {
+    document.body.dataset.phase = (S.phase === 'disaster' || S.phase === 'victory') ? 'disaster' : 'prep';
     const el = $('clock-block');
     if (S.phase === 'prep') {
       const rem = Math.max(0, PREP_MINUTES - S.time);
