@@ -147,6 +147,9 @@ body[data-phase="disaster"] .scene-frame {
   border-color: #5a2b28;
   box-shadow: 0 18px 48px rgba(0,0,0,.65), inset 0 0 0 1px rgba(232,82,74,.16), 0 0 0 3px rgba(80,14,12,.2);
 }
+.scene-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; }
+.scene-scroll::-webkit-scrollbar { height: 5px; }
+.scene-scroll::-webkit-scrollbar-thumb { background: #4a3a30; border-radius: 4px; }
 #scene { display: block; width: 100%; height: auto; cursor: crosshair; }
 .scene-frame::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -325,9 +328,97 @@ body[data-phase="disaster"] .scene-caption {
   .stage { grid-template-columns: 1fr; }
   .panel { min-height: 400px; max-height: 520px; }
 }
-@media (max-width: 620px) {
-  .topbar { flex-direction: column; align-items: stretch; }
-  .clock-block { justify-content: center; }
+
+/* ============ 平板 ============ */
+@media (max-width: 760px) {
+  #app { padding: 8px 10px 14px; gap: 9px; }
+}
+
+/* ============ 手机竖屏：字号放大 + 画布可横向放大 + 触控友好 ============ */
+@media (max-width: 640px) {
+  html, body { font-size: 15px; }
+  #app { padding: 8px 8px 16px; gap: 8px; }
+
+  /* 顶栏两行：品牌 + 倒计时 / 控制 */
+  .topbar { flex-direction: column; align-items: stretch; gap: 8px; padding: 9px 11px; }
+  .brand { min-width: 0; justify-content: center; }
+  .brand-mark { width: 30px; height: 30px; font-size: 17px; }
+  .brand-text h1 { font-size: 16px; }
+  .brand-text p { font-size: 10px; }
+  .clock-block { justify-content: center; padding: 5px 12px; gap: 8px; }
+  .clock-label, .clock-sub { font-size: 11px; }
+  .clock-value { font-size: 22px; }
+  .controls { justify-content: center; gap: 6px; flex-wrap: wrap; }
+  .speed-group button { padding: 6px 9px; font-size: 12px; }
+  .ctrl-btn { padding: 6px 9px; font-size: 11px; }
+
+  /* 状态条：3 列，字号放大 */
+  .vitals { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .vital { padding: 6px 8px; }
+  .vital-name { font-size: 11px; }
+  .vital-val { font-size: 12px; }
+  .vital.stat small { font-size: 10px; }
+  .vital-bar { height: 4px; }
+
+  /* 主画面：画布按 900 宽等比放大到可读尺寸，横向滑动查看 */
+  .scene-frame { border-radius: 8px; }
+  .scene-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #scene { width: 820px; max-width: none; }
+  .scene-badge { font-size: 11px; padding: 5px 10px; }
+  .scene-tip { font-size: 11px; padding: 5px 9px; }
+  .scene-frame::before {
+    content: '← 左右滑动查看小屋 →';
+    position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); z-index: 3;
+    font-size: 10px; letter-spacing: .5px; padding: 3px 10px; border-radius: 10px;
+    background: rgba(8,10,14,.8); color: var(--muted); border: 1px solid rgba(242,169,75,.3);
+    pointer-events: none;
+  }
+  .quickbar { gap: 5px; }
+  .qbtn { padding: 7px 9px; font-size: 12px; gap: 5px; }
+  .qbtn .qcost { font-size: 10px; }
+  .scene-caption { font-size: 12px; padding: 7px 10px; line-height: 1.5; }
+
+  /* 面板：标签与卡片放大，触控舒适 */
+  .panel { min-height: 460px; }
+  .tabs { padding: 6px 5px 0; }
+  .tabs button { padding: 9px 11px; font-size: 13px; }
+  .panel-body { padding: 11px; }
+  .panel-head h2 { font-size: 15px; }
+  .panel-head span { font-size: 11px; }
+  .hint { font-size: 12px; padding: 8px 10px; }
+  .card { padding: 11px 12px; margin-bottom: 9px; }
+  .card::before { top: 8px; bottom: 8px; }
+  .card-title { font-size: 14px; }
+  .card-level { font-size: 11px; }
+  .card-desc { font-size: 12px; line-height: 1.55; }
+  .costs { font-size: 11px; gap: 8px; }
+  .act-btn { padding: 7px 13px; font-size: 13px; }
+  .tag { font-size: 10px; }
+  .stock-row { font-size: 12px; margin: 6px 0; }
+  .stock-row .meta { font-size: 11px; }
+  .mini-btn { padding: 5px 10px; font-size: 12px; }
+  .inv-item { padding: 8px 10px; }
+  .inv-item .n { font-size: 12px; }
+  .inv-item .c { font-size: 13px; }
+  .log-entry { font-size: 12px; padding: 6px 0; }
+  .log-entry .t { font-size: 11px; }
+
+  /* 底部日志条 */
+  .logbar { padding: 7px 10px; min-height: 34px; }
+  .logbar-title { font-size: 11px; padding-right: 9px; }
+  .logbar-list { font-size: 12px; }
+
+  /* 弹窗 */
+  .modal-card { padding: 20px 18px; width: min(560px, 94vw); }
+  .modal-card h2 { font-size: 20px; }
+  .modal-card h3 { font-size: 15px; }
+  .modal-card p, .modal-card .quote { font-size: 13px; }
+  .modal-card .note-item { font-size: 12px; }
+  .modal-actions button { padding: 10px 18px; font-size: 14px; }
+}
+
+/* 超窄屏（老手机） */
+@media (max-width: 400px) {
   .vitals { grid-template-columns: repeat(2, 1fr); }
-  .controls { justify-content: center; }
+  #scene { width: 760px; }
 }

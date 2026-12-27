@@ -77,6 +77,33 @@
     return S.build.lamp > 0 && S.genOn && S.inv.fuel > 0;
   }
 
+  // 破败度 0..1：随游戏进程 steadily 递增，城市越来越破败
+  function ruinLevel() {
+    if (S.phase === 'prep') {
+      return 0.06 + 0.34 * clamp(S.time / PREP_MINUTES, 0, 1);
+    }
+    const after = Math.max(0, S.time - PREP_MINUTES);
+    return 0.40 + 0.60 * clamp(after / (SURVIVE_GOAL_DAYS * 1440), 0, 1);
+  }
+
+  // 随机天气：晴 / 雨 / 雷暴，随破败度提高恶劣天气概率
+  function weatherTick() {
+    if (!S.weather) S.weather = { type: 'clear', until: S.time + 60 };
+    if (S.time < S.weather.until) return;
+    const ruin = ruinLevel();
+    const roll = Math.random();
+    const stormP = 0.06 + ruin * 0.24;
+    const rainP = 0.14 + ruin * 0.26;
+    let type = 'clear', dur;
+    if (roll < stormP) { type = 'storm'; dur = rnd(28, 58); }
+    else if (roll < stormP + rainP) { type = 'rain'; dur = rnd(45, 95); }
+    else { type = 'clear'; dur = rnd(60, 145); }
+    S.weather = { type, until: S.time + dur };
+    if (type === 'storm') log('【雷暴】乌云压顶，闪电撕开夜空，暴雨砸在加固的门窗上。', 'warn');
+    else if (type === 'rain') log('下起了冷雨，街面泛起浑浊的反光。');
+    else log('雨停了，灰烬重新落回街道。');
+  }
+
   function costText(cost) {
     return Object.entries(cost).map(([k, v]) => {
       const have = k === 'cash' ? S.cash : (S.inv[k] || 0);
@@ -136,6 +163,7 @@
       stock: {},
       produce: { garden: 0, purifier: 0 },
       drone: { dest: null, offers: [] },
+      weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
       flags: { breached: 0, disaster: false, wave3: false, wave5: false, firstDark: false },
@@ -214,7 +242,9 @@
       const gain = S.build.lamp >= 2 ? 0.042 : 0.028;
       v.morale = clamp(v.morale + gain * step, 0, 100);
     } else if (S.phase === 'disaster') {
-      v.morale = clamp(v.morale - 0.025 * step, 0, 100);
+      const wx = S.weather ? S.weather.type : 'clear';
+      const stormDrag = wx === 'storm' ? 0.012 : wx === 'rain' ? 0.005 : 0;
+      v.morale = clamp(v.morale - (0.025 + stormDrag) * step, 0, 100);
       if (!S.flags.firstDark) {
         S.flags.firstDark = true;
         log('黑暗里，窗外的脚步声变得格外清楚。', 'warn');
@@ -223,6 +253,9 @@
 
     // 商店库存随时间被抢购
     if (S.phase === 'prep') decayStock(step);
+
+    // 天气演化
+    weatherTick();
 
     // 屋内生产
     if (S.build.garden > 0) {
@@ -931,7 +964,10 @@
       doorMaxHP: doorMaxHP(),
       capacity: capacity(),
       usedCap: usedCap(),
-      flash: flashDoor
+      flash: flashDoor,
+      ruin: ruinLevel(),
+      weather: (S.weather && S.weather.type) || 'clear',
+      uiScale: window.innerWidth <= 640 ? 1.4 : 1
     });
     if (flashDoor > 0.02) flashDoor *= 0.94;
   }
