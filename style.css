@@ -41,7 +41,7 @@ button:disabled { opacity: .42; cursor: not-allowed; }
 .hidden { display: none !important; }
 
 #app {
-  max-width: 1580px;
+  width: 100%; max-width: 1580px;
   margin: 0 auto;
   padding: 8px 14px 12px;
   display: flex;
@@ -96,7 +96,7 @@ button:disabled { opacity: .42; cursor: not-allowed; }
 .clock-block.safe .clock-value { color: var(--green); text-shadow: 0 0 14px rgba(109,201,124,.3); }
 .clock-sub { font-size: 9px; color: var(--dim); letter-spacing: .4px; white-space: nowrap; }
 
-.controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .speed-group { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .speed-group button {
   background: var(--panel-2); color: var(--muted); border: 0;
@@ -306,18 +306,82 @@ body[data-phase="disaster"] .scene-caption {
 .log-entry.good { color: #a5e0a9; }
 .log-entry .t { font-family: var(--mono); font-size: 9px; color: var(--dim); margin-right: 6px; }
 
-/* ---------- Bottom log ---------- */
+/* ---------- 常驻实时记录（填满主画面下方空白，最新 5 条） ---------- */
 .logbar {
-  display: flex; align-items: center; gap: 10px;
+  flex: 1; min-height: 96px;
+  display: flex; align-items: stretch; gap: 10px;
   background: var(--panel); border: 1px solid var(--line-soft); border-radius: 6px;
-  padding: 5px 11px; min-height: 28px;
+  padding: 8px 11px;
 }
 .logbar-title {
   font-size: 9px; color: var(--amber); white-space: nowrap; letter-spacing: 1px;
   border-right: 1px solid var(--line); padding-right: 10px;
+  display: flex; align-items: flex-start; padding-top: 2px;
 }
-.logbar-list { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.logbar-list b { color: var(--text); }
+.logbar-list {
+  flex: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 5px;
+  font-size: 11px; color: var(--muted); overflow: hidden;
+}
+.logbar-line { display: flex; align-items: baseline; gap: 6px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .62; }
+.logbar-line:first-child { opacity: 1; }
+.logbar-line .t { font-family: var(--mono); font-size: 9px; color: var(--dim); flex: none; }
+.logbar-line b { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.logbar-line.warn b { color: #eea49d; }
+.logbar-line.good b { color: #a5e0a9; }
+.logbar-line:first-child b { font-weight: 700; }
+
+/* ---------- 前 3 步引导条 ---------- */
+.guide-steps {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 6px;
+  background: rgba(245,173,82,.07); border: 1px solid rgba(245,173,82,.24);
+}
+.guide-title { font-size: 10px; color: var(--amber); letter-spacing: .5px; margin-right: 2px; }
+.guide-chip {
+  font-size: 10px; padding: 3px 8px; border-radius: 4px;
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+}
+.guide-chip.next { border-color: var(--amber-deep); color: var(--amber); background: rgba(245,173,82,.12); }
+.guide-chip.done { border-color: rgba(109,201,124,.4); color: var(--green); background: rgba(109,201,124,.08); }
+.guide-chip.done::before { content: '✓ '; }
+.intro-steps { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.intro-step {
+  display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 5px;
+  background: rgba(245,173,82,.08); border: 1px solid rgba(245,173,82,.22); font-size: 12px; color: var(--text);
+}
+.intro-step .n {
+  width: 18px; height: 18px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; background: var(--amber-deep); color: #14171f;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+}
+.intro-step b { color: var(--amber); }
+
+/* ---------- 破门 / 尸潮红屏闪烁 ---------- */
+.alert-flash {
+  position: fixed; inset: 0; z-index: 35; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 32%, rgba(168,38,32,.28) 70%, rgba(232,82,74,.62) 100%);
+  box-shadow: inset 0 0 120px rgba(232,82,74,.45);
+}
+.alert-flash.breach { animation: flashBreach 1.15s ease-out; }
+.alert-flash.wave { animation: flashWave 1.5s ease-out; }
+@keyframes flashBreach {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  38% { opacity: .35; }
+  55% { opacity: .85; }
+  100% { opacity: 0; }
+}
+@keyframes flashWave {
+  0% { opacity: 0; }
+  18% { opacity: .72; }
+  50% { opacity: .25; }
+  100% { opacity: 0; }
+}
+
+/* 里程碑弹窗仪式感 */
+.modal-card.milestone { border-color: rgba(245,173,82,.5); box-shadow: 0 24px 70px rgba(0,0,0,.8), 0 0 40px rgba(245,173,82,.14), inset 0 1px 0 rgba(245,173,82,.22); animation: milestoneIn .45s ease-out; }
+.modal-card.milestone h2 { color: var(--amber); text-shadow: 0 0 18px rgba(245,173,82,.4); font-size: 22px; }
+@keyframes milestoneIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 
 /* ---------- Modal ---------- */
 .modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; }
@@ -449,10 +513,15 @@ body[data-phase="disaster"] .scene-caption {
   .log-entry { font-size: 12px; padding: 6px 0; }
   .log-entry .t { font-size: 11px; }
 
-  /* 底部日志条 */
-  .logbar { padding: 7px 10px; min-height: 34px; }
+  /* 常驻实时记录：手机显示 3 条，字号放大 */
+  .logbar { flex: none; padding: 8px 10px; min-height: 84px; }
   .logbar-title { font-size: 11px; padding-right: 9px; }
-  .logbar-list { font-size: 12px; }
+  .logbar-list { font-size: 12px; gap: 4px; }
+  .logbar-line:nth-child(n+4) { display: none; }
+  .logbar-line .t { font-size: 10px; }
+  .guide-title { font-size: 11px; }
+  .guide-chip { font-size: 11px; padding: 4px 8px; }
+  .intro-step { font-size: 13px; }
 
   /* 弹窗 */
   .modal-card { padding: 20px 18px; width: min(560px, 94vw); }

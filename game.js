@@ -28,6 +28,64 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+  /* -------------------- 音效与红屏（WebAudio 合成，零外部资源） -------------------- */
+  let audioCtx = null;
+  let soundOn = true;
+  try { soundOn = localStorage.getItem('lth_sound') !== '0'; } catch (_) {}
+  function audio() {
+    if (!soundOn) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch (_) { return null; }
+  }
+  function tone(freq, dur, type, gain, delay, slideTo) {
+    const ac = audio();
+    if (!ac) return;
+    const t0 = ac.currentTime + (delay || 0);
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain || 0.08, t0 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function noise(dur, gain, delay) {
+    const ac = audio();
+    if (!ac) return;
+    const t0 = ac.currentTime + (delay || 0);
+    const len = Math.floor(ac.sampleRate * dur);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 620;
+    const g = ac.createGain(); g.gain.setValueAtTime(gain || 0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filt); filt.connect(g); g.connect(ac.destination);
+    src.start(t0); src.stop(t0 + dur + 0.02);
+  }
+  const SFX = {
+    breach() { noise(0.5, 0.22); tone(95, 0.45, 'sawtooth', 0.16, 0, 42); tone(70, 0.6, 'triangle', 0.12, 0.08, 35); },
+    wave()   { tone(140, 0.9, 'sawtooth', 0.09, 0, 88); tone(112, 0.9, 'sawtooth', 0.08, 0.35, 70); noise(0.7, 0.07, 0.1); },
+    milestone() { tone(392, 0.5, 'sine', 0.07, 0); tone(494, 0.55, 'sine', 0.07, 0.14); tone(587, 0.8, 'sine', 0.08, 0.28); },
+    event()  { tone(523, 0.16, 'triangle', 0.07, 0); tone(659, 0.24, 'triangle', 0.07, 0.15); },
+    victory() { [392, 494, 587, 784].forEach((f, i) => tone(f, 1.1, 'sine', 0.08, i * 0.18)); },
+    die()    { tone(180, 1.1, 'sawtooth', 0.12, 0, 48); noise(0.6, 0.1, 0.05); }
+  };
+  function flashScreen(kind) {
+    const el = $('alert-flash');
+    if (!el) return;
+    el.classList.remove('breach', 'wave');
+    void el.offsetWidth; // 重置动画
+    el.classList.add(kind);
+  }
+
   function timeLabel(t) {
     if (t < PREP_MINUTES) {
       const rem = Math.max(0, Math.ceil(PREP_MINUTES - t));
@@ -198,7 +256,7 @@
       weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
-      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false },
+      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false },
       // 灾变期节奏：周期性抉择事件 + 每日清晨里程碑
       event: { nextAt: PREP_MINUTES + 480, lastId: null, count: 0 },
       stats: { peakPressure: 0, nightPeak: 0, nightBreaches: 0, lastMilestone: 0, lastEventId: null },
@@ -274,6 +332,17 @@
         S.flags.firstDark = true;
         log('黑暗里，窗外的脚步声变得格外清楚。', 'warn');
       }
+    }
+    // 士气接入真实后果：跌破 15 时身心开始垮掉，缓慢损血并警告；回到 30 以上解除
+    // 阈值刻意压低、强度温和，不影响正常亮灯游玩的玩家
+    if (v.morale < 15 && S.phase === 'disaster') {
+      v.health = clamp(v.health - 0.012 * step, 0, 100);
+      if (!S.flags.lowMorale) {
+        S.flags.lowMorale = true;
+        log('【士气崩溃】太久没见光、没喘口气，你手抖得握不住钉子，身体一点点垮下去。点亮灯、喝碗热汤能缓过来。', 'warn');
+      }
+    } else if (v.morale >= 30 && S.flags.lowMorale) {
+      S.flags.lowMorale = false;
     }
 
     // 商店库存随时间被抢购
@@ -360,16 +429,19 @@
         S.flags.wave3 = true;
         wave += 16;
         log('【尸潮】第三夜，北面涌来一大群尸群，撞得窗框嗡嗡作响！', 'warn');
+        flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 4 && !S.flags.wave5) {
         S.flags.wave5 = true;
         wave += 28;
         log('【尸潮】第五夜，有史以来最大的一波尸潮压到了门外！', 'warn');
+        flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 6 && !S.flags.wave7) {
         S.flags.wave7 = true;
         wave += 40;
         log('【尸潮】第七夜，黎明前最后的尸群疯了一样扑向小屋！守住这一夜！', 'warn');
+        flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 2) wave += 4 + Math.min(16, nightIndex * 3);
     }
@@ -401,13 +473,14 @@
     let lost = [];
     for (let i = 0; i < 2; i++) {
       const k = pick(lootable);
-      const n = Math.min(S.inv[k] || 0, Math.ceil(rnd(1, 3)));
+      const n = Math.min(Math.floor(S.inv[k] || 0), Math.ceil(rnd(1, 3)));
       if (n > 0) { S.inv[k] -= n; lost.push(`${ITEMS[k].name}×${n}`); }
     }
     S.doorHP = Math.max(35, doorMaxHP() * 0.35);
     S.pressure = Math.max(0, S.pressure - 22);
     log(`【破门】门窗被撞开！你拼死封回去，受了伤${lost.length ? '，被抢走 ' + lost.join('、') : ''}。`, 'warn');
     toast('门被撞开了。我拼死把它重新封上，手在发抖，但还不能停。');
+    flashScreen('breach'); SFX.breach();
   }
 
   /* -------------------- 灾变期抉择事件 -------------------- */
@@ -533,6 +606,7 @@
       <p class="quote">${ev.text}</p>
       <div class="evt-choices">${opts}</div>
     `);
+    SFX.event();
     document.querySelectorAll('#modal-card [data-evt]').forEach(el => {
       el.onclick = () => chooseEvent(Number(el.dataset.evt));
     });
@@ -575,6 +649,7 @@
     S.speed = 0;
     modalLocked = true;
     showModal(`
+      <div class="evt-icon">🌅</div>
       <h2>第 ${nightNo} 夜 · 守住了</h2>
       <p class="quote">${flavor}</p>
       <div class="milestone-stats">
@@ -583,7 +658,8 @@
         <span>士气 <b>+${bonus}</b></span>
       </div>
       <div class="modal-actions"><button id="btn-night-ok">继续撑下去</button></div>
-    `);
+    `, 'milestone');
+    SFX.milestone();
     $('btn-night-ok').onclick = () => { unlockModal(); renderAll(); save(); };
     renderClock();
   }
@@ -611,6 +687,7 @@
       <p>但这一次，你带回了更完整的记忆。<b>又一条前世预言被点亮，且重生资金 +¥100。</b></p>
       <div class="modal-actions"><button id="btn-respawn">回到十小时前</button></div>
     `);
+    SFX.die();
     $('btn-respawn').onclick = () => respawn();
     save();
   }
@@ -650,7 +727,8 @@
         <button class="ghost" id="btn-continue">继续无尽生存</button>
         <button id="btn-newgame">再活一次</button>
       </div>
-    `);
+    `, 'milestone');
+    SFX.victory();
     $('btn-continue').onclick = () => { S.phase = 'disaster'; S.speed = 1; closeModal(); renderAll(); };
     $('btn-newgame').onclick = () => { closeModal(); newGame({ deaths: S.deaths, extraNotes: S.extraNotes, bonusCash: 0 }); };
     save();
@@ -902,6 +980,8 @@
     document.querySelectorAll('#speed-group button').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.speed) === S.speed);
     });
+    const skipBtn = $('btn-skip');
+    if (skipBtn) skipBtn.disabled = S.phase === 'prep' || S.phase === 'dead' || S.phase === 'victory';
   }
 
   function renderQuickbar() {
@@ -948,10 +1028,10 @@
   }
 
   function renderLogbar() {
-    const last = S.logs[S.logs.length - 1];
-    $('logbar-list').innerHTML = last
-      ? `<span style="font-family:var(--mono);color:var(--dim)">[${last.t}]</span> <b>${escapeHTML(last.text)}</b>`
-      : '……' ;
+    const recent = S.logs.slice(-5).reverse();
+    $('logbar-list').innerHTML = recent.length
+      ? recent.map(l => `<div class="logbar-line ${l.type || ''}"><span class="t">[${l.t}]</span><b>${escapeHTML(l.text)}</b></div>`).join('')
+      : '<div class="logbar-line"><b>……</b></div>';
   }
 
   function escapeHTML(s) {
@@ -1117,17 +1197,42 @@
     body.querySelectorAll('[data-trade]').forEach(el => el.onclick = () => doTrade(Number(el.dataset.trade)));
   }
 
+  // 前 3 步引导：扩货架 → 钉窗 → 开发电机，随建造实时打勾，全部完成后自动收起
+  const GUIDE_STEPS = [
+    { key: 'shelves',   label: '搭储物货架（扩容）' },
+    { key: 'boards',    label: '钉门窗加固（ Lv.1）' },
+    { key: 'generator', label: '装发电机 + 点灯' }
+  ];
+  function guideDone() {
+    return S.build.shelves >= 1 && S.build.boards >= 1 && S.build.generator >= 1;
+  }
+  function renderGuide() {
+    const el = $('guide-steps');
+    if (!el) return;
+    if (S.phase !== 'prep' || guideDone()) { el.classList.add('hidden'); return; }
+    const firstTodo = GUIDE_STEPS.findIndex(s => !(S.build[s.key] >= 1));
+    const chips = GUIDE_STEPS.map((s, i) => {
+      const done = S.build[s.key] >= 1;
+      const cls = done ? 'done' : (i === firstTodo ? 'next' : '');
+      return `<span class="guide-chip ${cls}">${i + 1}. ${s.label}</span>`;
+    }).join('');
+    el.innerHTML = `<span class="guide-title">前 3 步</span>${chips}`;
+    el.classList.remove('hidden');
+  }
+
   function renderAll() {
     renderClock();
     renderVitals();
     renderQuickbar();
+    renderGuide();
     renderPanel();
     renderCaption();
     renderLogbar();
   }
 
   /* -------------------- 模态框 -------------------- */
-  function showModal(html) {
+  function showModal(html, cls) {
+    $('modal-card').className = 'modal-card' + (cls ? ' ' + cls : '');
     $('modal-card').innerHTML = html;
     $('modal').classList.remove('hidden');
   }
@@ -1154,8 +1259,13 @@
       <p class="quote">十小时后，这座城市将被丧尸吞没。<br>只有我知道 —— 因为我已经死过一次。</p>
       <p>抓紧时间：<b>罐头、种子、药物、设备、燃料</b>，疯狂采购，全部搬回家。<br>钉死门窗，摆好货架，装上发电机，把小屋改造成末世堡垒。</p>
       <p>灾难降临后，窗外是游荡的尸群，屋里有我种的菜、炖的汤和一盏亮着的灯。<br>缺东西就自己造，用无人机和远方的幸存者交换物资和情报。</p>
-      <h3>怎么玩</h3>
-      <p>右侧标签页负责「采购 / 建造 / 合成 / 无人机 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。<br>时间会自动流逝，可随时暂停或加速。进度自动保存在本机浏览器。</p>
+      <h3>开局前 3 步（照做能少死一次）</h3>
+      <div class="intro-steps">
+        <div class="intro-step"><span class="n">1</span><span><b>先搭「储物货架 Lv.1」</b> —— 仓库只有 100 格，塞满就搬不进木材了（开局自带木 16 / 铁 8，够直接搭）。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>钉「门窗加固 Lv.1」</b> —— 第一道防线，先守住窗再谈别的。</span></div>
+        <div class="intro-step"><span class="n">3</span><span><b>装「发电机」并点「室内灯」</b> —— 有灯才有士气、才种得了菜，灾变后的命根子。</span></div>
+      </div>
+      <p>右侧标签页负责「采购 / 建造 / 合成 / 无人机 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
       <div class="modal-actions"><button id="btn-start">开始倒计时</button></div>
     `);
     $('btn-start').onclick = () => { S.speed = 1; closeModal(); renderClock(); };
@@ -1305,6 +1415,25 @@
     renderPanel();
   });
   $('btn-notes').onclick = showNotes;
+  $('btn-sound').onclick = () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem('lth_sound', soundOn ? '1' : '0'); } catch (_) {}
+    $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
+    $('btn-sound').title = soundOn ? '关闭音效' : '开启音效';
+    if (soundOn) SFX.event();
+  };
+  $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
+  // 快进到下一个事件/里程碑（生理与尸压照常结算，不跳过代价）
+  $('btn-skip').onclick = () => {
+    if (!S || (S.phase !== 'prep' && S.phase !== 'disaster') || modalLocked) return;
+    if (S.phase === 'prep') { toast('灾变前请抓紧采购与建造，倒计时不能跳过。'); return; }
+    for (let i = 0; i < 12; i++) {
+      if (modalLocked || S.phase !== 'disaster') break;
+      advance(120);
+    }
+    renderAll();
+    save();
+  };
   $('btn-save').onclick = () => { save(); toast('已保存到本机浏览器。'); };
   $('btn-reset').onclick = () => {
     showModal(`
@@ -1341,6 +1470,7 @@
         renderClock();
         renderVitals();
         renderQuickbar();
+        renderGuide();
         renderCaption();
         renderPanel();
       }

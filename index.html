@@ -30,8 +30,12 @@
         <button data-speed="1" class="active" title="正常速度">1×</button>
         <button data-speed="2" title="二倍速">2×</button>
         <button data-speed="4" title="四倍速">4×</button>
+        <button data-speed="8" title="八倍速">8×</button>
+        <button data-speed="16" title="十六倍速">16×</button>
       </div>
       <button class="ctrl-btn" id="btn-notes" title="查看前世笔记">前世笔记</button>
+      <button class="ctrl-btn" id="btn-skip" title="快进到下一个事件或黎明">⏭ 跳事件</button>
+      <button class="ctrl-btn" id="btn-sound" title="开关音效">🔊</button>
       <button class="ctrl-btn" id="btn-save" title="手动存档">存档</button>
       <button class="ctrl-btn danger" id="btn-reset" title="重新开始">重开</button>
     </div>
@@ -56,7 +60,12 @@
         </div>
       </div>
       <div class="quickbar" id="quickbar"></div>
+      <div class="guide-steps hidden" id="guide-steps"></div>
       <div class="scene-caption" id="scene-caption">窗外还很安静。可我知道，十小时后这里会变成地狱。</div>
+      <footer class="logbar">
+        <span class="logbar-title">实时记录</span>
+        <div class="logbar-list" id="logbar-list"></div>
+      </footer>
     </div>
 
     <aside class="panel">
@@ -71,12 +80,9 @@
       <div class="panel-body" id="panel-body"></div>
     </aside>
   </main>
-
-  <footer class="logbar">
-    <span class="logbar-title">实时记录</span>
-    <div class="logbar-list" id="logbar-list"></div>
-  </footer>
 </div>
+
+<div class="alert-flash" id="alert-flash"></div>
 
 <div class="modal hidden" id="modal">
   <div class="modal-mask" id="modal-mask"></div>
