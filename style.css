@@ -110,6 +110,14 @@ button:disabled { opacity: .42; cursor: not-allowed; }
 }
 .ctrl-btn:hover { border-color: var(--amber-deep); color: var(--amber); }
 .ctrl-btn.danger:hover { border-color: var(--red); color: var(--red); }
+.ctrl-btn.has-new { position: relative; border-color: var(--amber); color: var(--amber); }
+.ctrl-btn.has-new::after {
+  content: ''; position: absolute; top: -3px; right: -3px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 6px var(--red);
+  animation: notePulse 1.4s ease-in-out infinite;
+}
+@keyframes notePulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
 
 /* ---------- Vitals（薄状态条） ---------- */
 .vitals {

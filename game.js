@@ -287,8 +287,10 @@
       stepTick(step);
       if (modalLocked || S.phase !== 'prep' && S.phase !== 'disaster') break;
     }
-    if (S.busy) {
-      S.busy.remain -= dtMin;
+    // 只按实际推进的时间扣赶工进度：弹窗（事件/尸潮/里程碑）中断时不能把未走过的 dtMin 也扣掉
+    const elapsed = dtMin - left;
+    if (S.busy && elapsed > 0) {
+      S.busy.remain -= elapsed;
       if (S.busy.remain <= 0) {
         const done = S.busy.onDone;
         S.busy = null;
@@ -388,6 +390,7 @@
       if (!modalLocked) {
         checkMilestone();
         checkEvent();
+        checkNoteUnlock();
       }
     }
 
@@ -747,6 +750,26 @@
       return S.phase !== 'prep' && (S.time - PREP_MINUTES) / 1440 >= day - 1;
     }
     return false;
+  }
+
+  // 按天数自动点亮前世笔记时给一次轻提示：toast + 轻音效 + 笔记按钮红点
+  function checkNoteUnlock() {
+    let fresh = null;
+    for (const p of PROPHECIES) {
+      if (!p.need || !p.need.startsWith('day')) continue;
+      const flag = 'noteTip_' + p.id;
+      if (S.flags[flag]) continue;
+      if (isNoteOpen(p)) {
+        S.flags[flag] = true;
+        fresh = p;
+      }
+    }
+    if (fresh) {
+      toast('前世笔记回想起一段新记忆，点开「前世笔记」看看');
+      SFX.event();
+      const nb = $('btn-notes');
+      if (nb) nb.classList.add('has-new');
+    }
   }
 
   /* -------------------- 玩家动作 -------------------- */
@@ -1172,6 +1195,8 @@
   function closeModal() { $('modal').classList.add('hidden'); }
 
   function showNotes() {
+    const nb = $('btn-notes');
+    if (nb) nb.classList.remove('has-new');
     const notes = PROPHECIES.map(p => {
       const open = isNoteOpen(p);
       return `<div class="note-item ${open ? '' : 'locked'}"><span class="when">${p.when}</span>${open ? p.text : '尚未回想起这段记忆……（随存活天数或一次死亡解锁）'}</div>`;
