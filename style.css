@@ -220,6 +220,12 @@ body[data-phase="disaster"] .scene-badge {
   background: rgba(8,10,14,.76); color: var(--muted); border: 1px solid rgba(255,255,255,.08);
   white-space: nowrap;
 }
+/* 忙碌时画面右上角也给出清晰的百分比提示 */
+.scene-tip.busy {
+  font-size: 11px; font-weight: 700; color: #ffd08a;
+  background: rgba(34,22,10,.92); border-color: rgba(245,173,82,.6);
+  box-shadow: 0 0 12px rgba(245,173,82,.22);
+}
 .scene-view-btn {
   font-size: 9px; padding: 3px 9px; border-radius: 4px;
   background: rgba(245,173,82,.16); color: var(--amber); border: 1px solid rgba(245,173,82,.5);
@@ -297,22 +303,33 @@ body[data-phase="disaster"] .scene-caption {
   border-left-color: var(--blood); background: linear-gradient(90deg, rgba(168,38,32,.11), transparent);
 }
 
-/* ---------- 改造进度条（仅在忙碌时显示，醒目） ---------- */
+/* ---------- 进行中进度条：固定在视口，任何窗口尺寸/滚动位置都看得见 ---------- */
 .busy-bar {
-  background: linear-gradient(90deg, rgba(245,173,82,.16), rgba(245,173,82,.05));
-  border: 1px solid rgba(245,173,82,.6);
-  border-radius: 6px; padding: 7px 11px 8px;
-  box-shadow: 0 0 16px rgba(245,173,82,.18), inset 0 1px 0 rgba(245,173,82,.2);
+  position: fixed; left: 14px; bottom: 14px; z-index: 26;
+  width: min(560px, calc(100vw - 28px));
+  background: linear-gradient(100deg, rgba(40,28,16,.97), rgba(18,18,21,.97));
+  border: 1px solid rgba(245,173,82,.72);
+  border-radius: 9px; padding: 10px 14px 12px;
+  box-shadow: 0 10px 34px rgba(0,0,0,.72), 0 0 26px rgba(245,173,82,.24), inset 0 1px 0 rgba(245,173,82,.22);
+  backdrop-filter: blur(7px);
+  animation: busyIn .28s ease-out;
 }
-.busy-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.busy-bar-label { font-size: 12px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes busyIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.busy-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.busy-bar-label { font-size: 13px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .busy-bar-label::before { content: '⏳ '; }
-.busy-bar-pct { font-size: 12px; font-weight: 700; color: var(--amber); font-family: var(--mono); white-space: nowrap; }
-.busy-bar-track { height: 7px; border-radius: 4px; background: rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(245,173,82,.22); }
+.busy-bar-pct {
+  font-family: var(--mono); font-size: 22px; font-weight: 800; line-height: 1.1;
+  color: #ffd08a; text-shadow: 0 0 16px rgba(245,173,82,.6);
+  padding: 2px 9px; border-radius: 6px; white-space: nowrap;
+  background: rgba(245,173,82,.14); border: 1px solid rgba(245,173,82,.45);
+}
+.busy-bar-left { font-size: 11px; color: var(--muted); margin: 5px 0 8px; }
+.busy-bar-track { height: 10px; border-radius: 5px; background: rgba(0,0,0,.6); overflow: hidden; border: 1px solid rgba(245,173,82,.3); }
 .busy-bar-fill {
-  height: 100%; width: 0; border-radius: 3px;
+  height: 100%; width: 0; border-radius: 4px;
   background: linear-gradient(90deg, var(--amber-deep), var(--amber));
-  box-shadow: 0 0 10px rgba(245,173,82,.6);
+  box-shadow: 0 0 12px rgba(245,173,82,.7);
   transition: width .18s linear;
 }
 
@@ -619,10 +636,17 @@ body[data-phase="disaster"] .scene-caption {
   .scene-frame[data-view="fit"] #scene { width: 100%; }
   .scene-badge { font-size: 11px; padding: 5px 10px; }
   .scene-tip { display: none; }
-  .busy-bar { padding: 9px 11px 10px; }
-  .busy-bar-label { font-size: 13px; }
-  .busy-bar-pct { font-size: 13px; }
-  .busy-bar-track { height: 9px; }
+  /* 手机：贴底全宽横幅，百分比大号可见，不受页面滚动影响 */
+  .busy-bar {
+    left: 0; right: 0; bottom: 0; width: auto;
+    border-radius: 12px 12px 0 0;
+    border-left: 0; border-right: 0; border-bottom: 0;
+    padding: 12px 14px calc(13px + env(safe-area-inset-bottom));
+  }
+  .busy-bar-label { font-size: 14px; }
+  .busy-bar-pct { font-size: 24px; padding: 3px 11px; }
+  .busy-bar-left { font-size: 12px; }
+  .busy-bar-track { height: 12px; }
   .scene-view-btn { font-size: 11px; padding: 5px 10px; }
   .loot-pop-title { font-size: 14px; padding: 4px 14px; }
   .loot-pop-list { gap: 7px; max-width: 94%; }
