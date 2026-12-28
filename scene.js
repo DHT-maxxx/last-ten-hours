@@ -628,70 +628,129 @@
     ctx.fillRect(0, 0, W, H);
   }
 
-  /* ---------------- 丧尸群 ---------------- */
-  function drawZombies(ctx, zeds, zedCount, daylight, now, phase, boards) {
+  /* ---------------- 丧尸群（远/中/近三层，随时间由远及近聚拢） ---------------- */
+  function drawZombies(ctx, zeds, zedCount, daylight, now, phase, boards, ruinV, pressure) {
     const disaster = phase === 'disaster' || phase === 'victory';
+    // 火海强度，与底图交叉淡入保持同步，用于给剪影打橙红逆光轮廓
+    const fire = disaster ? 0.45 + 0.55 * smooth(clamp((ruinV - 0.40) / 0.32, 0, 1)) : 0;
+    const press = clamp((pressure || 0) / 100, 0, 1);
+    const dsBase = [0.72, 0.88, 1.12];   // 景深缩放：远小近大
+    const alphaBase = [0.68, 0.82, 1];   // 景深雾化
+    const body = mix([22, 22, 26], [34, 32, 34], daylight);
+    const cloth = mix([34, 30, 32], [48, 42, 42], daylight);
+    const head = mix([46, 48, 46], [62, 60, 58], daylight);
+
     for (let i = 0; i < zedCount; i++) {
       const z = zeds[i];
-      const drift = Math.sin(now * 0.0005 * z.speed + z.phase) * 22;
-      const zx = z.side < 0 ? clamp(z.x + drift, 16, 168) : clamp(z.x + drift, 752, 886);
+      if (!z) continue;
+      const depth = z.depth || 1;
+      const ds = dsBase[depth] * (z.size || 1) * (disaster ? 1.06 : 1);
+      const alpha = alphaBase[depth];
+      const driftAmp = depth === 2 ? 10 : depth === 1 ? 18 : 26;
+      const drift = Math.sin(now * 0.0005 * z.speed + z.phase) * driftAmp;
+      // 近景随尸压往小屋墙边挤，越压越贴
+      const pressPush = depth === 2 ? press * 14 * -z.side : 0;
+      const zx = z.side < 0
+        ? clamp(z.x + drift + pressPush, 10, 170)
+        : clamp(z.x + drift + pressPush, 750, 892);
       const zy = z.y;
       const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 3.5;
       const step = Math.sin(now * 0.004 * z.speed + z.phase) * 3.5;
-      const s = (z.size || 1) * (disaster ? 1.25 : 1);
-      const body = mix([28, 28, 30], [46, 46, 44], daylight);
-      const cloth = mix([44, 38, 38], [64, 56, 54], daylight);
-      const dir = z.side < 0 ? 1 : -1;
+      const pose = z.pose || 0;
+      const dir = z.side < 0 ? 1 : -1;   // 朝向小屋
+      const rim = fire * (depth === 0 ? 0.45 : depth === 1 ? 0.75 : 1);
+      const rimCol = `rgba(255,132,66,${(0.10 + 0.26 * fire) * (depth === 0 ? 0.5 : 1)})`;
 
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
-      ctx.beginPath(); ctx.ellipse(zx, zy + 27, 12 * s, 3.2, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = body; ctx.lineWidth = 3.8 * s; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(zx - 2, zy + 12); ctx.lineTo(zx - 4 + step, zy + 27); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(zx + 2, zy + 12); ctx.lineTo(zx + 4 - step, zy + 27); ctx.stroke();
       ctx.save();
-      ctx.translate(zx + sway * 0.3, zy + 2);
-      ctx.rotate(dir * 0.14 + sway * 0.012);
+      ctx.globalAlpha = alpha;
+
+      // 地面阴影
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath(); ctx.ellipse(zx, zy + 27 * ds, 12 * ds, 3.2, 0, 0, 7); ctx.fill();
+      // 蹒跚双腿
+      ctx.strokeStyle = body; ctx.lineWidth = 3.8 * ds; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(zx - 2, zy + 12 * ds); ctx.lineTo(zx - 4 + step, zy + 27 * ds); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(zx + 2, zy + 12 * ds); ctx.lineTo(zx + 4 - step, zy + 27 * ds); ctx.stroke();
+
+      // 躯干：姿态决定前倾程度，火海方向打逆光轮廓
+      ctx.save();
+      ctx.translate(zx + sway * 0.3, zy + 2 * ds);
+      ctx.rotate(dir * (pose === 2 ? 0.27 : 0.14) + sway * 0.012);
       ctx.fillStyle = cloth;
-      rr(ctx, -6 * s, -14 * s, 12 * s, 26 * s, 3); ctx.fill();
+      rr(ctx, -6 * ds, -14 * ds, 12 * ds, 26 * ds, 3); ctx.fill();
       if (disaster) {
-        ctx.fillStyle = 'rgba(120,22,18,0.55)';
-        ctx.beginPath(); ctx.ellipse(2 * s, 2 * s, 3.5 * s, 5 * s, 0.3, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(122,24,18,0.55)';
+        ctx.beginPath(); ctx.ellipse(2 * ds, 2 * ds, 3.5 * ds, 5 * ds, 0.3, 0, 7); ctx.fill();
       }
-      ctx.beginPath(); ctx.moveTo(-6 * s, 10 * s); ctx.lineTo(-4 * s, 16 * s);
-      ctx.lineTo(-1 * s, 11 * s); ctx.lineTo(2 * s, 16 * s); ctx.lineTo(6 * s, 10 * s); ctx.fill();
+      // 破烂衣摆
+      ctx.beginPath(); ctx.moveTo(-6 * ds, 10 * ds); ctx.lineTo(-4 * ds, 16 * ds);
+      ctx.lineTo(-1 * ds, 11 * ds); ctx.lineTo(2 * ds, 16 * ds); ctx.lineTo(6 * ds, 10 * ds); ctx.fill();
+      if (rim > 0.05) {
+        ctx.strokeStyle = rimCol; ctx.lineWidth = 1.0 * ds;
+        ctx.beginPath();
+        ctx.moveTo(-dir * 6 * ds, -13 * ds);
+        ctx.lineTo(-dir * 6 * ds, -2 * ds);
+        ctx.stroke();
+      }
       ctx.restore();
-      const hx = zx + sway * 0.5 + dir * 2;
-      ctx.fillStyle = mix([58, 60, 56], [80, 78, 72], daylight);
-      ctx.beginPath(); ctx.arc(hx, zy - 16 * s, 5.8 * s, 0, 7); ctx.fill();
+
+      // 头 + 逆光弧
+      const hx = zx + sway * 0.5 + dir * 2 * ds;
+      const hy = zy - 16 * ds;
+      ctx.fillStyle = head;
+      ctx.beginPath(); ctx.arc(hx, hy, 5.8 * ds, 0, 7); ctx.fill();
       if (disaster) {
         ctx.fillStyle = '#3a0f0e';
-        ctx.beginPath(); ctx.ellipse(hx + dir * 2.5, zy - 13.5 * s, 2 * s, 1.5 * s, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + dir * 2.5 * ds, hy + 2.5 * ds, 2 * ds, 1.5 * ds, 0, 0, 7); ctx.fill();
       }
+      if (rim > 0.05) {
+        ctx.strokeStyle = rimCol; ctx.lineWidth = 1.2 * ds;
+        ctx.beginPath();
+        if (z.side < 0) ctx.arc(hx, hy, 5.8 * ds, Math.PI * 0.5, Math.PI * 1.5);
+        else ctx.arc(hx, hy, 5.8 * ds, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.stroke();
+      }
+      // 暗处 / 灾变后亮起的红眼
       if (daylight < 0.55 || disaster) {
-        const ea = clamp((0.6 - daylight) * 1.8, 0.3, 1);
-        glow(ctx, hx + dir * 2, zy - 16 * s, 6, [235, 60, 48], 0.4 * ea);
+        const ea = clamp((0.6 - daylight) * 1.8, 0.3, 1) * (depth === 0 ? 0.65 : 1);
+        glow(ctx, hx + dir * 2 * ds, hy, 6 * ds, [235, 60, 48], 0.45 * ea);
         ctx.fillStyle = `rgba(255,70,56,${ea})`;
-        ctx.beginPath(); ctx.arc(hx + dir * 2, zy - 16 * s, 1.3, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx + dir * 2 * ds, hy, 1.3 * ds, 0, 7); ctx.fill();
       }
-      ctx.strokeStyle = body; ctx.lineWidth = 3.2 * s;
+
+      // 手臂：抓挠 / 前伸 / 拍打随机姿态
+      let armLift = 0;
+      if (pose === 1) armLift = -9 * ds + Math.sin(now * 0.006 + z.phase) * 4 * ds;
+      else if (pose === 3) armLift = -16 * ds + Math.abs(Math.sin(now * 0.009 + z.phase)) * 10 * ds;
+      ctx.strokeStyle = body; ctx.lineWidth = 3.2 * ds;
       ctx.beginPath();
-      ctx.moveTo(zx + dir * 5 * s, zy - 4 * s);
-      ctx.lineTo(zx + dir * 16 * s, zy - 6 * s + sway);
-      ctx.lineTo(zx + dir * 22 * s, zy - 3 * s + sway * 1.2);
+      ctx.moveTo(zx + dir * 5 * ds, zy - 4 * ds);
+      ctx.lineTo(zx + dir * 16 * ds, zy - 6 * ds + sway + armLift * 0.6);
+      ctx.lineTo(zx + dir * 22 * ds, zy - 3 * ds + sway * 1.2 + armLift);
       ctx.stroke();
-      const nearWindow = (z.side < 0 && zx > 138) || (z.side > 0 && zx < 785);
-      if (nearWindow && disaster) {
-        if (Math.sin(now * 0.008 + z.phase) > 0.7) {
-          glow(ctx, zx + dir * 22 * s, zy - 3 * s + sway, 6, [220, 60, 48], 0.4);
+      ctx.beginPath();
+      ctx.moveTo(zx - dir * 3 * ds, zy - 4 * ds);
+      ctx.lineTo(zx + dir * 6 * ds, zy - 2 * ds + sway * 0.8 + armLift * 0.4);
+      ctx.stroke();
+
+      // 近景贴墙者拍打、抓挠出血
+      if (depth === 2 && disaster) {
+        const near = (z.side < 0 && zx > 134) || (z.side > 0 && zx < 786);
+        if (near && Math.sin(now * 0.008 + z.phase) > 0.7) {
+          const ax = zx + dir * 22 * ds, ay = zy - 3 * ds + sway * 1.2 + armLift;
+          glow(ctx, ax, ay, 6, [220, 60, 48], 0.4);
           ctx.fillStyle = 'rgba(230,70,56,0.75)';
-          ctx.beginPath(); ctx.arc(zx + dir * 22 * s, zy - 3 * s + sway, 2.4, 0, 7); ctx.fill();
+          ctx.beginPath(); ctx.arc(ax, ay, 2.4, 0, 7); ctx.fill();
         }
-        if (boards === 0 && i % 2 === 0) {
-          const wx = z.side < 0 ? 204 + (i % 3) * 28 : 640 + (i % 3) * 26;
-          ctx.fillStyle = 'rgba(150,32,28,0.48)';
-          ctx.beginPath(); ctx.ellipse(wx, 262 + (i % 2) * 16, 4, 5.5, 0.2, 0, 7); ctx.fill();
-          for (let f = -1; f <= 1; f++) ctx.fillRect(wx + f * 2.5 - 0.6, 254 + (i % 2) * 16, 1.2, 4);
-        }
+      }
+      ctx.restore();
+
+      // 窗上血手印（未钉木板时更明显，不受远景雾化影响）
+      if (depth === 2 && disaster && boards === 0 && i % 3 === 0) {
+        const wx = z.side < 0 ? 204 + (i % 3) * 28 : 640 + (i % 3) * 26;
+        ctx.fillStyle = 'rgba(150,32,28,0.5)';
+        ctx.beginPath(); ctx.ellipse(wx, 262 + (i % 2) * 16, 4, 5.5, 0.2, 0, 7); ctx.fill();
+        for (let f = -1; f <= 1; f++) ctx.fillRect(wx + f * 2.5 - 0.6, 254 + (i % 2) * 16, 1.2, 4);
       }
     }
   }
@@ -1466,7 +1525,7 @@
     if (calmReady || bgReady) {
       drawBackdrop(ctx, lit, now, disaster, ruin);
       drawRain(ctx, now, weather, daylight);
-      drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards);
+      drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards, ruin, env.pressure);
       drawEavesRain(ctx, now, weather);
       if (env.flash > 0.02) {
         ctx.fillStyle = `rgba(224,90,82,${env.flash * 0.18})`;
@@ -1488,7 +1547,7 @@
     drawStreet(ctx, daylight, now, disaster, ruin);
     drawAsh(ctx, now, daylight, disaster, ruin);
     drawRain(ctx, now, weather, daylight);
-    drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards);
+    drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards, ruin, env.pressure);
     drawHouseShell(ctx, daylight, now, ruin);
     drawWalls(ctx, ruin);
     drawLighting(ctx, lit, S.build.lamp, now, daylight, weather);

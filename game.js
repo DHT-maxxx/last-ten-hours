@@ -139,15 +139,26 @@
   /* -------------------- 初始化 -------------------- */
   function spawnZeds() {
     zeds = [];
-    for (let i = 0; i < 14; i++) {
-      zeds.push({
-        side: i % 2 === 0 ? -1 : 1,
-        x: i % 2 === 0 ? rnd(20, 160) : rnd(760, 880),
-        y: rnd(310, 415),
-        phase: rnd(0, Math.PI * 2),
-        speed: rnd(0.4, 1.1),
-        size: rnd(0.85, 1.15)
-      });
+    // 由远及近三层：远景街道深处 → 中景街道中段 → 近景贴小屋两侧
+    // 数组按 depth 顺序排列，zedCount 渐增时尸群自然从远处向小屋逼近
+    const layers = [
+      { depth: 0, count: 14, xL: [12, 88],   xR: [828, 892], y: [284, 344] },
+      { depth: 1, count: 16, xL: [60, 138],  xR: [780, 858], y: [316, 384] },
+      { depth: 2, count: 14, xL: [118, 168], xR: [752, 802], y: [344, 418] }
+    ];
+    for (const L of layers) {
+      for (let i = 0; i < L.count; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        zeds.push({
+          side, depth: L.depth,
+          x: side < 0 ? rnd(L.xL[0], L.xL[1]) : rnd(L.xR[0], L.xR[1]),
+          y: rnd(L.y[0], L.y[1]),
+          phase: rnd(0, Math.PI * 2),
+          speed: rnd(0.4, 1.1),
+          size: rnd(0.85, 1.15),
+          pose: Math.floor(rnd(0, 4))
+        });
+      }
     }
   }
   function newGame(meta) {
@@ -969,11 +980,14 @@
       ? 8 + S.time / 60
       : (18 + (S.time - PREP_MINUTES) / 60) % 24;
     const daylight = clamp(Math.sin((hour - 6) / 12 * Math.PI), 0, 1);
+    const ruin = ruinLevel();
     const zedCount = S.phase === 'prep'
-      ? Math.min(3, Math.floor((S.time - (PREP_MINUTES - 60)) / 20) + 1)
-      : clamp(Math.round(4 + S.pressure / 8), 4, zeds.length);
+      // 准备期最后 4 小时，街道远处陆续出现零星异常人影（仅远景层，最多 5 只）
+      ? clamp(Math.floor((S.time - (PREP_MINUTES - 240)) / 48) + 1, 0, 5)
+      // 灾变后：随时间推进 + 尸压，从 6 只一路聚到围满两侧
+      : clamp(Math.round(6 + ruin * 24 + S.pressure * 0.22), 6, zeds.length);
     window.Scene.render(ctx, S, {
-      now, hour, daylight, zeds, zedCount,
+      now, hour, daylight, zeds, zedCount, pressure: S.pressure,
       lampOn: lampOn(),
       doorMaxHP: doorMaxHP(),
       capacity: capacity(),
