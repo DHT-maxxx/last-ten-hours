@@ -337,6 +337,20 @@ body[data-phase="disaster"] .scene-caption {
 .costs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 9px; font-family: var(--mono); }
 .cost-ok { color: var(--green); }
 .cost-no { color: var(--red); }
+.cost-craft {
+  display: inline-flex; align-items: center; gap: 3px;
+  cursor: pointer; padding: 1px 5px; margin: -1px -3px;
+  border: 1px dashed rgba(245,173,82,.55); border-radius: 4px;
+  background: rgba(245,173,82,.10); color: var(--amber);
+  transition: background .15s, border-color .15s;
+}
+.cost-craft b { font-size: 8px; font-weight: 700; opacity: .9; }
+.cost-craft:hover { background: rgba(245,173,82,.24); border-color: var(--amber); }
+.recipe-focus { animation: recipeFocus 1.8s ease-out; }
+@keyframes recipeFocus {
+  0%, 20% { box-shadow: 0 0 0 2px rgba(245,173,82,.9), 0 0 18px rgba(245,173,82,.45); border-color: var(--amber); }
+  100% { box-shadow: 0 0 0 0 rgba(245,173,82,0); }
+}
 .act-btn {
   background: rgba(245,173,82,.14); border: 1px solid rgba(245,173,82,.45); color: var(--amber);
   padding: 4px 10px; border-radius: 4px; font-size: 10px; white-space: nowrap;
@@ -599,6 +613,8 @@ body[data-phase="disaster"] .scene-caption {
   .card-level { font-size: 11px; }
   .card-desc { font-size: 12px; line-height: 1.55; }
   .costs { font-size: 11px; gap: 8px; }
+  .cost-craft b { font-size: 10px; }
+  .cost-craft { padding: 2px 7px; }
   .act-btn { padding: 7px 13px; font-size: 13px; }
   .tag { font-size: 10px; }
   .stock-row { font-size: 12px; margin: 6px 0; }

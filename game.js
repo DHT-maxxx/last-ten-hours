@@ -190,11 +190,21 @@
     else log('雨停了，灰烬重新落回街道。');
   }
 
+  // 反查「能产出某物品的合成配方」，用于缺料时一键跳到制作界面
+  function craftRecipeFor(item) {
+    const r = RECIPES.find(x => x.out && x.out[item] > 0);
+    return r ? r.id : null;
+  }
   function costText(cost) {
     return Object.entries(cost).map(([k, v]) => {
       const have = k === 'cash' ? S.cash : (S.inv[k] || 0);
       const ok = have >= v;
-      return `<span class="${ok ? 'cost-ok' : 'cost-no'}">${ITEMS[k].name} ${v}${ok ? '' : `(${Math.floor(have)})`}</span>`;
+      const recipe = !ok && k !== 'cash' ? craftRecipeFor(k) : null;
+      const label = `${ITEMS[k].name} ${v}${ok ? '' : `(${Math.floor(have)})`}`;
+      if (recipe) {
+        return `<span class="cost-no cost-craft" data-goto-craft="${recipe}" title="点此去合成 ${ITEMS[k].name}">${label}<b>⚒去造</b></span>`;
+      }
+      return `<span class="${ok ? 'cost-ok' : 'cost-no'}">${label}</span>`;
     }).join('');
   }
 
@@ -1162,7 +1172,7 @@
     for (const r of RECIPES) {
       const reqOK = reqMet(r.req);
       const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
-      h += `<div class="card">
+      h += `<div class="card" data-recipe-card="${r.id}">
         <div class="card-top"><div class="card-title">${r.name}<span class="tag">${r.time}分钟</span></div><span class="tag good">${out}</span></div>
         <div class="card-desc">${r.desc}${!reqOK ? ` <span style="color:var(--red)">（${reqText(r.req)}）</span>` : ''}</div>
         <div class="card-foot"><div class="costs">${costText(r.cost)}</div>
@@ -1199,8 +1209,28 @@
     window.addEventListener('pointerup', () => { panelPointerDown = false; });
     window.addEventListener('pointercancel', () => { panelPointerDown = false; });
     body.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft]');
+      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft]');
       if (!el || !body.contains(el)) return;
+      if (el.dataset.gotoCraft) {
+        const rid = el.dataset.gotoCraft;
+        const r = RECIPES.find(x => x.id === rid);
+        if (!S.build.workbench) {
+          toast('先造一张「工作台」，才能合成' + (r ? r.name : '材料'));
+          S.tab = 'build';
+          renderPanel();
+          return;
+        }
+        S.tab = 'craft';
+        renderPanel();
+        const card = body.querySelector(`[data-recipe-card="${rid}"]`);
+        if (card) {
+          card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          card.classList.add('recipe-focus');
+          setTimeout(() => card.classList.remove('recipe-focus'), 1800);
+        }
+        if (r) toast('跳到合成：' + r.name);
+        return;
+      }
       if (el.dataset.buy) {
         const [loc, item, qty] = el.dataset.buy.split('|');
         buy(loc, item, Number(qty));
