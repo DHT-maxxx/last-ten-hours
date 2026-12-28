@@ -1334,29 +1334,64 @@
       flash: flashDoor,
       ruin: ruinLevel(),
       weather: (S.weather && S.weather.type) || 'clear',
-      uiScale: viewMode === 'zoom' ? 1.4 : 1
+      uiScale: viewMode === 'zoom' ? 1.4 : 1,
+      hover: hoverSpot
     });
     if (flashDoor > 0.02) flashDoor *= 0.94;
   }
 
-  /* -------------------- 点击交互 -------------------- */
-  canvas.addEventListener('click', (e) => {
+  /* -------------------- 点击交互（写实底图 / 矢量场景共用） -------------------- */
+  let hoverSpot = null;
+  function canvasPos(e) {
     const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width * canvas.width;
-    const y = (e.clientY - rect.top) / rect.height * canvas.height;
-    for (const b of BUILDINGS) {
-      const [bx, by, bw, bh] = b.pos;
-      if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) {
-        if (b.id === 'generator') { toggleGen(); return; }
-        if (b.id === 'stove' || b.id === 'workbench') {
-          S.tab = 'craft'; toast(b.name + '：打开合成台'); renderPanel(); return;
-        }
-        S.tab = 'build';
-        toast(`${b.name} Lv.${S.build[b.id]}：${b.levels[Math.min(S.build[b.id], b.max - 1)].label}`);
-        renderPanel();
-        return;
-      }
+    return [
+      (e.clientX - rect.left) / rect.width * canvas.width,
+      (e.clientY - rect.top) / rect.height * canvas.height
+    ];
+  }
+  function hitSpot(x, y) {
+    const areas = window.Scene.backdropReady()
+      ? window.Scene.backdropHotspots(S)
+      : BUILDINGS.map(b => ({ id: b.id, name: b.name, rect: b.pos, built: S.build[b.id] > 0, kind: 'build' }));
+    for (const a of areas) {
+      const [bx, by, bw, bh] = a.rect;
+      if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return a;
     }
+    return null;
+  }
+  canvas.addEventListener('mousemove', (e) => {
+    const [x, y] = canvasPos(e);
+    hoverSpot = hitSpot(x, y);
+    canvas.style.cursor = hoverSpot ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('mouseleave', () => { hoverSpot = null; canvas.style.cursor = 'default'; });
+  canvas.addEventListener('click', (e) => {
+    const [x, y] = canvasPos(e);
+    const h = hitSpot(x, y);
+    if (!h) return;
+    hoverSpot = null;
+    if (h.kind === 'gen') {
+      if (!h.built) { toast('还没造发电机：先在「建造」里造一台'); S.tab = 'build'; renderPanel(); return; }
+      toggleGen();
+      return;
+    }
+    if (h.kind === 'craft') {
+      if (!h.built) {
+        toast(`${h.name}还没造：先在「建造」里做出来`);
+        S.tab = 'build'; renderPanel(); return;
+      }
+      S.tab = 'craft';
+      toast(`🛠 ${h.name}：打开合成台`);
+      SFX.event();
+      renderPanel();
+      return;
+    }
+    S.tab = 'build';
+    const bDef = BUILDINGS.find(b => b.id === h.id);
+    toast(h.built && bDef
+      ? `${h.name} Lv.${S.build[h.id]}：${bDef.levels[Math.min(S.build[h.id], bDef.max - 1)].label}`
+      : `${h.name}：点此查看建造`);
+    renderPanel();
   });
 
   /* -------------------- 视野切换 / 鼠标拖动平移 -------------------- */

@@ -1519,6 +1519,53 @@
     ctx.restore();
   }
 
+  /* ---------------- 底图模式：设施可点击热区（与透窗剪影/屋外设施坐标对齐） ---------------- */
+  function backdropHotspots(state) {
+    const b = state.build;
+    const [lx, ly, lw, lh] = WIN_L, [rx, ry, rw, rh] = WIN_R;
+    return [
+      { id: 'workbench', name: '工作台', rect: [rx + 4, ry + rh - 46, 56, 46], built: b.workbench > 0, kind: 'craft' },
+      { id: 'stove',     name: '炉灶',   rect: [rx + rw - 36, ry + rh - 38, 34, 38], built: b.stove > 0, kind: 'craft' },
+      { id: 'shelves',   name: '储物货架', rect: [lx + 4, ly + lh - 62, 54, 62], built: b.shelves > 0, kind: 'build' },
+      { id: 'purifier',  name: '净水器', rect: [lx + lw - 30, ly + lh - 54, 28, 54], built: b.purifier > 0, kind: 'build' },
+      { id: 'generator', name: '发电机', rect: [648, 346, 80, 62], built: b.generator > 0, kind: 'gen' },
+      { id: 'boards',    name: '门窗加固', rect: [425, 300, 65, 110], built: b.boards > 0, kind: 'build' },
+      { id: 'traps',     name: '警戒陷阱', rect: [770, 366, 26, 28], built: b.traps > 0, kind: 'build' }
+    ];
+  }
+
+  // 悬停时给设施图描一圈呼吸虚线框 + 小气泡，提示「这里能点」
+  function drawHoverHint(ctx, env) {
+    const h = env.hover;
+    if (!h) return;
+    const [x, y, w, ht] = h.rect;
+    const pulse = 0.55 + 0.45 * Math.sin(env.now * 0.006);
+    const sc = uiScale || 1;
+    ctx.save();
+    ctx.strokeStyle = `rgba(245,178,88,${0.45 + 0.4 * pulse})`;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(x, y, w, ht);
+    ctx.setLineDash([]);
+    let label;
+    if (h.kind === 'craft') label = h.built ? `${h.name} · 点击打开合成` : `${h.name}（未建）`;
+    else if (h.kind === 'gen') label = h.built ? `${h.name} · 点击${S.genOn ? '停机' : '开机'}` : `${h.name}（未建）`;
+    else label = h.built ? `${h.name} Lv.${S.build[h.id]} · 点击查看` : `${h.name} · 点击查看`;
+    ctx.font = `bold ${Math.round(11 * sc)}px sans-serif`;
+    ctx.textAlign = 'center';
+    const tw = ctx.measureText(label).width + 16 * sc;
+    const th = 20 * sc;
+    let bx = x + w / 2 - tw / 2;
+    let by = y - th - 5;
+    if (by < 6) by = y + ht + 5;
+    bx = clamp(bx, 6, W - tw - 6);
+    fillRR(ctx, bx, by, tw, th, 6 * sc, 'rgba(14,16,20,0.88)');
+    strokeRR(ctx, bx, by, tw, th, 6 * sc, 'rgba(245,178,88,0.6)', 1);
+    ctx.fillStyle = '#f7e6c8';
+    ctx.fillText(label, bx + tw / 2, by + th * 0.7);
+    ctx.restore();
+  }
+
   /* ---------------- 写实底图：屋外设施与门窗加固 ---------------- */
   function drawBackdropFacilities(ctx, now, lit) {
     const b = S.build;
@@ -1738,6 +1785,7 @@
       drawLightning(ctx, now, weather);
       drawVignette(ctx, lit, disaster, ruin, weather);
       drawTags(ctx, lit);
+      drawHoverHint(ctx, env);
       if (wet) {
         ctx.fillStyle = weather === 'storm' ? 'rgba(18,28,44,0.08)' : 'rgba(30,42,58,0.05)';
         ctx.fillRect(0, 0, W, H);
@@ -1781,6 +1829,7 @@
     drawLightning(ctx, now, weather);
     drawVignette(ctx, lit, disaster, ruin, weather);
     drawTags(ctx, lit);
+    drawHoverHint(ctx, env);
     if (wet) {
       // 雨雾柔化远景，进一步突出屋内暖光
       ctx.fillStyle = weather === 'storm' ? 'rgba(18,28,44,0.08)' : 'rgba(30,42,58,0.05)';
@@ -1788,5 +1837,5 @@
     }
   }
 
-  window.Scene = { render, W, H };
+  window.Scene = { render, W, H, backdropHotspots, backdropReady: () => calmReady || bgReady };
 })();
