@@ -139,12 +139,13 @@
   /* -------------------- 初始化 -------------------- */
   function spawnZeds() {
     zeds = [];
-    // 由远及近三层：远景街道深处 → 中景街道中段 → 近景贴小屋两侧
-    // 数组按 depth 顺序排列，zedCount 渐增时尸群自然从远处向小屋逼近
+    // 由远及近四层：街道纵深人潮 → 远中 → 中景 → 近景贴小屋两侧
+    // 数组按 depth 顺序排列，zedCount 渐增时尸群自然从远处向小屋铺开、越聚越多
     const layers = [
-      { depth: 0, count: 14, xL: [12, 88],   xR: [828, 892], y: [284, 344] },
-      { depth: 1, count: 16, xL: [60, 138],  xR: [780, 858], y: [316, 384] },
-      { depth: 2, count: 14, xL: [118, 168], xR: [752, 802], y: [344, 418] }
+      { depth: 0, count: 22, xL: [6, 70],    xR: [842, 896], y: [268, 322] },
+      { depth: 1, count: 16, xL: [42, 112],  xR: [800, 870], y: [296, 360] },
+      { depth: 2, count: 14, xL: [84, 148],  xR: [766, 836], y: [324, 390] },
+      { depth: 3, count: 14, xL: [120, 170], xR: [750, 800], y: [344, 420] }
     ];
     for (const L of layers) {
       for (let i = 0; i < L.count; i++) {
@@ -981,11 +982,12 @@
       : (18 + (S.time - PREP_MINUTES) / 60) % 24;
     const daylight = clamp(Math.sin((hour - 6) / 12 * Math.PI), 0, 1);
     const ruin = ruinLevel();
+    const disasterDays = Math.max(0, S.time - PREP_MINUTES) / 1440;
     const zedCount = S.phase === 'prep'
-      // 准备期最后 4 小时，街道远处陆续出现零星异常人影（仅远景层，最多 5 只）
-      ? clamp(Math.floor((S.time - (PREP_MINUTES - 240)) / 48) + 1, 0, 5)
-      // 灾变后：随时间推进 + 尸压，从 6 只一路聚到围满两侧
-      : clamp(Math.round(6 + ruin * 24 + S.pressure * 0.22), 6, zeds.length);
+      // 准备期最后 4 小时，街道远处陆续出现零星异常人影（仅最远层，最多 6 只）
+      ? clamp(Math.floor((S.time - (PREP_MINUTES - 240)) / 40) + 1, 0, 6)
+      // 灾变后：按存活天数线性递增为主、尸压小幅加成，从 6 只一路聚到 66 只围城
+      : clamp(Math.round(6 + 7.5 * disasterDays + S.pressure * 0.06), 6, zeds.length);
     window.Scene.render(ctx, S, {
       now, hour, daylight, zeds, zedCount, pressure: S.pressure,
       lampOn: lampOn(),

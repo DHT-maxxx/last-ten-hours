@@ -628,14 +628,14 @@
     ctx.fillRect(0, 0, W, H);
   }
 
-  /* ---------------- 丧尸群（远/中/近三层，随时间由远及近聚拢） ---------------- */
+  /* ---------------- 丧尸群（四层景深，随时间由远及近越聚越多） ---------------- */
   function drawZombies(ctx, zeds, zedCount, daylight, now, phase, boards, ruinV, pressure) {
     const disaster = phase === 'disaster' || phase === 'victory';
     // 火海强度，与底图交叉淡入保持同步，用于给剪影打橙红逆光轮廓
     const fire = disaster ? 0.45 + 0.55 * smooth(clamp((ruinV - 0.40) / 0.32, 0, 1)) : 0;
     const press = clamp((pressure || 0) / 100, 0, 1);
-    const dsBase = [0.72, 0.88, 1.12];   // 景深缩放：远小近大
-    const alphaBase = [0.68, 0.82, 1];   // 景深雾化
+    const dsBase = [0.58, 0.72, 0.88, 1.12];   // 四层景深缩放：越远越小
+    const alphaBase = [0.62, 0.76, 0.88, 1];   // 四层景深雾化：越远越淡，但保留可辨识度
     const body = mix([22, 22, 26], [34, 32, 34], daylight);
     const cloth = mix([34, 30, 32], [48, 42, 42], daylight);
     const head = mix([46, 48, 46], [62, 60, 58], daylight);
@@ -646,20 +646,20 @@
       const depth = z.depth || 1;
       const ds = dsBase[depth] * (z.size || 1) * (disaster ? 1.06 : 1);
       const alpha = alphaBase[depth];
-      const driftAmp = depth === 2 ? 10 : depth === 1 ? 18 : 26;
+      const driftAmp = depth === 3 ? 10 : depth === 2 ? 14 : depth === 1 ? 20 : 26;
       const drift = Math.sin(now * 0.0005 * z.speed + z.phase) * driftAmp;
       // 近景随尸压往小屋墙边挤，越压越贴
-      const pressPush = depth === 2 ? press * 14 * -z.side : 0;
+      const pressPush = depth === 3 ? press * 14 * -z.side : 0;
       const zx = z.side < 0
-        ? clamp(z.x + drift + pressPush, 10, 170)
-        : clamp(z.x + drift + pressPush, 750, 892);
+        ? clamp(z.x + drift + pressPush, 6, 170)
+        : clamp(z.x + drift + pressPush, 750, 896);
       const zy = z.y;
       const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 3.5;
       const step = Math.sin(now * 0.004 * z.speed + z.phase) * 3.5;
       const pose = z.pose || 0;
       const dir = z.side < 0 ? 1 : -1;   // 朝向小屋
-      const rim = fire * (depth === 0 ? 0.45 : depth === 1 ? 0.75 : 1);
-      const rimCol = `rgba(255,132,66,${(0.10 + 0.26 * fire) * (depth === 0 ? 0.5 : 1)})`;
+      const rim = fire * (depth === 0 ? 0.35 : depth === 1 ? 0.55 : depth === 2 ? 0.78 : 1);
+      const rimCol = `rgba(255,132,66,${(0.12 + 0.28 * fire) * (depth === 0 ? 0.55 : 1)})`;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -710,12 +710,13 @@
         else ctx.arc(hx, hy, 5.8 * ds, -Math.PI * 0.5, Math.PI * 0.5);
         ctx.stroke();
       }
-      // 暗处 / 灾变后亮起的红眼
+      // 暗处 / 灾变后亮起的红眼（尺寸设下限，远景也一眼可辨，数量递进更直观）
       if (daylight < 0.55 || disaster) {
-        const ea = clamp((0.6 - daylight) * 1.8, 0.3, 1) * (depth === 0 ? 0.65 : 1);
-        glow(ctx, hx + dir * 2 * ds, hy, 6 * ds, [235, 60, 48], 0.45 * ea);
+        const ea = clamp((0.6 - daylight) * 1.8, 0.3, 1) * (depth === 0 ? 0.7 : depth === 1 ? 0.85 : 1);
+        const er = Math.max(1.15, 1.4 * ds);
+        glow(ctx, hx + dir * 2 * ds, hy, Math.max(5, 7 * ds), [235, 60, 48], 0.5 * ea);
         ctx.fillStyle = `rgba(255,70,56,${ea})`;
-        ctx.beginPath(); ctx.arc(hx + dir * 2 * ds, hy, 1.3 * ds, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx + dir * 2 * ds, hy, er, 0, 7); ctx.fill();
       }
 
       // 手臂：抓挠 / 前伸 / 拍打随机姿态
@@ -734,7 +735,7 @@
       ctx.stroke();
 
       // 近景贴墙者拍打、抓挠出血
-      if (depth === 2 && disaster) {
+      if (depth === 3 && disaster) {
         const near = (z.side < 0 && zx > 134) || (z.side > 0 && zx < 786);
         if (near && Math.sin(now * 0.008 + z.phase) > 0.7) {
           const ax = zx + dir * 22 * ds, ay = zy - 3 * ds + sway * 1.2 + armLift;
@@ -746,7 +747,7 @@
       ctx.restore();
 
       // 窗上血手印（未钉木板时更明显，不受远景雾化影响）
-      if (depth === 2 && disaster && boards === 0 && i % 3 === 0) {
+      if (depth === 3 && disaster && boards === 0 && i % 3 === 0) {
         const wx = z.side < 0 ? 204 + (i % 3) * 28 : 640 + (i % 3) * 26;
         ctx.fillStyle = 'rgba(150,32,28,0.5)';
         ctx.beginPath(); ctx.ellipse(wx, 262 + (i % 2) * 16, 4, 5.5, 0.2, 0, 7); ctx.fill();
