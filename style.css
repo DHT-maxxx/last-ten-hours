@@ -350,6 +350,28 @@ body[data-phase="disaster"] .scene-caption {
 .modal-actions button.ghost { background: transparent; border-color: var(--line); color: var(--muted); }
 .stat-big { font-family: var(--mono); font-size: 26px; color: var(--red); }
 
+/* 灾变期抉择事件 / 每夜里程碑 */
+.evt-icon { font-size: 26px; line-height: 1; margin-bottom: 6px; }
+.evt-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.evt-choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  width: 100%; text-align: left; padding: 10px 13px; border-radius: 6px;
+  background: rgba(245,173,82,.08); border: 1px solid var(--line);
+  color: var(--text); font-size: 13px; cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.evt-choice:hover:not(:disabled) {
+  background: rgba(245,173,82,.18); border-color: var(--amber-deep); transform: translateX(2px);
+}
+.evt-choice:disabled { opacity: .38; cursor: not-allowed; }
+.evt-hint { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+.milestone-stats {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 14px;
+  padding: 12px 14px; border-radius: 6px; background: var(--panel-2);
+  border: 1px solid var(--line-soft); font-size: 12px; color: var(--muted);
+}
+.milestone-stats b { color: var(--amber); font-family: var(--mono); }
+
 @media (max-width: 1080px) {
   .vitals { grid-template-columns: repeat(3, 1fr); }
   .stage { grid-template-columns: 1fr; }
@@ -439,6 +461,9 @@ body[data-phase="disaster"] .scene-caption {
   .modal-card p, .modal-card .quote { font-size: 13px; }
   .modal-card .note-item { font-size: 12px; }
   .modal-actions button { padding: 10px 18px; font-size: 14px; }
+  .evt-choice { font-size: 14px; padding: 12px 14px; }
+  .evt-hint { font-size: 11px; }
+  .milestone-stats { font-size: 13px; }
 }
 
 /* 超窄屏（老手机） */
