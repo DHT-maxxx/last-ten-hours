@@ -289,9 +289,10 @@
       weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
-      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false },
+      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false, lastBreachAt: -9999 },
+      warns: {},
       // 灾变期节奏：周期性抉择事件 + 每日清晨里程碑
-      event: { nextAt: PREP_MINUTES + 480, lastId: null, count: 0 },
+      event: { nextAt: PREP_MINUTES + 300, lastId: null, count: 0 },
       stats: { peakPressure: 0, nightPeak: 0, nightBreaches: 0, lastMilestone: 0, lastEventId: null },
       tab: 'shop'
     };
@@ -423,6 +424,12 @@
     // 灾变后：尸群与门窗、周期性抉择事件、每夜里程碑
     if (S.phase === 'disaster') {
       hordeTick(step);
+      // 空窗氛围播报：每隔 3~5 游戏小时给一句环境描写，让「没事干等」不空转（纯文案）
+      if (S.flags.nextAmbientAt === undefined) S.flags.nextAmbientAt = S.time + 180;
+      if (S.time >= S.flags.nextAmbientAt) {
+        S.flags.nextAmbientAt = S.time + rnd(180, 300);
+        log(AMBIENT_LINES[Math.floor(Math.random() * AMBIENT_LINES.length)], 'info');
+      }
       if (!modalLocked) {
         checkMilestone();
         checkEvent();
@@ -434,6 +441,7 @@
     if (S.phase === 'disaster' && !S.flags.victory && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) {
       triggerVictory();
     }
+    checkWarnings();
     if (v.health <= 0) die('身体撑不住了');
   }
 
@@ -507,6 +515,7 @@
 
   function breach() {
     S.flags.breached++;
+    S.flags.lastBreachAt = S.time;
     S.vitals.health = clamp(S.vitals.health - 16, 0, 100);
     S.vitals.morale = clamp(S.vitals.morale - 18, 0, 100);
     const lootable = ['food', 'water', 'meds', 'fuel', 'battery', 'wood'];
@@ -628,7 +637,7 @@
     // 挑一个不同于上次的事件；若资源让某些事件全无意义也仍可触发（都有保底选项）
     let pool = EVENT_POOL.filter(e => e.id !== S.stats.lastEventId);
     const ev = pool[Math.floor(Math.random() * pool.length)] || EVENT_POOL[0];
-    S.event.nextAt = S.time + rnd(420, 660); // 7~11 游戏小时后再来一次
+    S.event.nextAt = S.time + rnd(300, 480); // 5~8 游戏小时后再来一次，压缩干等空窗
     S.event.lastId = ev.id;
     S.event.currentId = ev.id;
     S.stats.lastEventId = ev.id;
@@ -716,17 +725,52 @@
     renderClock();
   }
 
+  // 根据临终状态推断具体死因，避免所有死亡都只显示「身体撑不住了」
+  function deathCause() {
+    const v = S.vitals;
+    const recentBreach = S.time - (S.flags.lastBreachAt ?? -9999) <= 25;
+    if (recentBreach) return '门窗被尸群撞破，你被扑倒撕咬，失血过多';
+    if (v.thirst <= 2) return '滴水未进，活活渴死在屋里';
+    if (v.hunger <= 2) return '饿到脱力，身体终于撑不住了';
+    if (S.phase === 'disaster' && v.morale < 15) return '士气彻底崩溃，在无光的黑暗里垮了下去';
+    if (v.health <= 0) return '伤病与饥饿叠加，身体被一点点拖垮';
+    return '身体撑不住了';
+  }
+
+  // 生理/防线临界预警：跌破阈值时醒目提示一次，回到安全区后重置
+  function checkWarnings() {
+    const v = S.vitals, w = S.warns || (S.warns = {});
+    const warn = (key, on, msg) => {
+      if (on && !w[key]) {
+        w[key] = true;
+        log('【危险】' + msg, 'warn');
+        toast('⚠ ' + msg);
+        flashScreen('wave');
+      } else if (!on && w[key]) {
+        w[key] = false;
+      }
+    };
+    warn('hunger', v.hunger < 15, '快饿晕了！点「吃罐头」或「喝热汤」补饱腹');
+    warn('thirst', v.thirst < 15, '快脱水了！点「喝水」补水分');
+    warn('health', v.health < 25, '生命垂危！点「用药」或「喝热汤」，别再开门窗');
+    warn('door', S.phase === 'disaster' && S.doorHP < doorMaxHP() * 0.3, '门窗快撑不住了！点「抢修门窗」加固');
+  }
+
   function die(reason) {
     S.phase = 'dead';
     S.speed = 0;
     modalLocked = false;
-    log(`【死亡】${reason}。视野黑下去……`, 'warn');
+    const cause = reason && reason !== '身体撑不住了' ? reason : deathCause();
+    log(`【死亡】${cause}。视野黑下去……`, 'warn');
     const survived = S.time >= PREP_MINUTES
       ? `灾变后 ${((S.time - PREP_MINUTES) / 60).toFixed(1)} 小时`
       : '还没等到灾变';
+    const v = S.vitals;
+    const status = `临终状态：饱腹 ${Math.round(v.hunger)} · 口渴 ${Math.round(v.thirst)} · 生命 ${Math.round(v.health)} · 士气 ${Math.round(v.morale)} · 门窗 ${Math.round(S.doorHP)}/${doorMaxHP()}`;
     showModal(`
       <h2>你又死了一次</h2>
-      <p class="quote">${reason}。门窗的木屑混着血，窗外那些东西还在慢慢走。<br>然后，时间倒流了。</p>
+      <p class="quote"><b>死因：${cause}</b><br>门窗的木屑混着血，窗外那些东西还在慢慢走。<br>然后，时间倒流了。</p>
+      <p class="death-status">${status}</p>
       <div class="stat-big">死亡次数 ${S.deaths + 1}</div>
       <p>本次存活：${survived} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length}</p>
       <p>但这一次，你带回了更完整的记忆。<b>又一条前世预言被点亮，且重生资金 +¥100。</b></p>
@@ -997,6 +1041,7 @@
       const s = Math.floor((rem % 1) * 60);
       $('clock-label').textContent = '距城市沦陷';
       $('clock-value').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      $('clock-pct').textContent = `已过 ${Math.floor(clamp(S.time / PREP_MINUTES, 0, 1) * 100)}%`;
       $('clock-sub').textContent = rem <= 60 ? '最后的一小时 · 街上已经不对劲了' : '准备阶段 · 抓紧时间';
       el.className = 'clock-block' + (rem <= 60 ? ' danger' : '');
       $('scene-badge').textContent = '准备阶段 · ' + timeLabel(S.time);
@@ -1007,6 +1052,8 @@
       const m = Math.floor(after % 60);
       $('clock-label').textContent = '灾变后已存活';
       $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+      const goalPct = Math.floor(clamp((S.time - PREP_MINUTES) / (SURVIVE_GOAL_DAYS * 1440), 0, 1) * 100);
+      $('clock-pct').textContent = S.phase === 'victory' ? '已获救' : `黎明 ${goalPct}%`;
       $('clock-sub').textContent = S.phase === 'victory' ? '已等到黎明' : `距离黎明还有 ${Math.max(0, SURVIVE_GOAL_DAYS - d + 1)} 天`;
       el.className = 'clock-block ' + (S.phase === 'victory' ? 'safe' : 'danger');
       $('scene-badge').textContent = '灾变降临 · ' + timeLabel(S.time);
@@ -1069,6 +1116,11 @@
     else cap = CAPTIONS.disaster;
     if (S.vitals.hunger < 20) cap += ' 肚子饿得发疼，得吃点东西。';
     else if (S.vitals.thirst < 20) cap += ' 喉咙干得像砂纸。';
+    // 灾变期空窗时给「距下一次动静」的预期，避免无终点般的干等
+    if (S.phase === 'disaster' && S.event && S.event.nextAt > S.time) {
+      const waitH = Math.max(1, Math.ceil((S.event.nextAt - S.time) / 60));
+      cap += `  · 距下一次动静约 ${waitH} 小时（可点「⏭跳事件」快进）`;
+    }
     $('scene-caption').textContent = cap;
   }
 
@@ -1332,6 +1384,8 @@
       if (S.tab === 'drone') S.tab = 'build'; // 无人机系统已移除，旧存档标签兜底
       if (S.phase === 'dead' || S.phase === 'victory') S.phase = 'disaster';
       S.flags = S.flags || {};
+      S.warns = S.warns || {};
+      if (S.flags.lastBreachAt === undefined) S.flags.lastBreachAt = -9999;
       if (S.flags.victory === undefined && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) S.flags.victory = true;
       // 旧存档补齐节奏系统字段
       if (!S.event) S.event = { nextAt: S.time + rnd(360, 540), lastId: null, count: 0 };
@@ -1367,7 +1421,34 @@
       uiScale: viewMode === 'zoom' ? 1.4 : 1,
       hover: hoverSpot
     });
+    renderSceneLabels();
     if (flashDoor > 0.02) flashDoor *= 0.94;
+  }
+
+  // DOM 设施标签层：矢量文字，放大不模糊；悬停气泡也由 DOM 渲染
+  let lastLabelsHTML = '';
+  function renderSceneLabels() {
+    const layer = $('scene-labels');
+    if (!layer) return;
+    if (!window.Scene.backdropReady()) {
+      if (lastLabelsHTML !== '') { layer.innerHTML = ''; lastLabelsHTML = ''; }
+      return;
+    }
+    const labels = window.Scene.backdropLabels(S);
+    let html = labels.map(l => {
+      const lv = l.kind === 'build' && l.lv ? `<span class="tag-lv">Lv.${l.lv}</span>` : '';
+      return `<div class="scene-tag" style="left:${l.x.toFixed(2)}%;top:${l.y.toFixed(2)}%">${l.name}${lv}</div>`;
+    }).join('');
+    if (hoverSpot) {
+      let label;
+      if (hoverSpot.kind === 'craft') label = hoverSpot.built ? `${hoverSpot.name} · 点击打开合成` : `${hoverSpot.name}（未建）`;
+      else if (hoverSpot.kind === 'gen') label = hoverSpot.built ? `${hoverSpot.name} · 点击${S.genOn ? '停机' : '开机'}` : `${hoverSpot.name}（未建）`;
+      else label = hoverSpot.built ? `${hoverSpot.name} Lv.${S.build[hoverSpot.id]} · 点击查看` : `${hoverSpot.name} · 点击查看`;
+      const hx = (hoverSpot.rect[0] + hoverSpot.rect[2] / 2) / window.Scene.W * 100;
+      const hy = hoverSpot.rect[1] / window.Scene.H * 100;
+      html += `<div class="scene-hover-tip" style="left:${hx.toFixed(2)}%;top:${hy.toFixed(2)}%">${label}</div>`;
+    }
+    if (html !== lastLabelsHTML) { layer.innerHTML = html; lastLabelsHTML = html; }
   }
 
   /* -------------------- 点击交互（写实底图 / 矢量场景共用） -------------------- */

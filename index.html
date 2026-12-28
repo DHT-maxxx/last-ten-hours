@@ -21,6 +21,7 @@
     <div class="clock-block" id="clock-block">
       <div class="clock-label" id="clock-label">距城市沦陷</div>
       <div class="clock-value" id="clock-value">10:00:00</div>
+      <div class="clock-pct" id="clock-pct" title="当前阶段进度">已过 0%</div>
       <div class="clock-sub" id="clock-sub">准备阶段 · 抓紧时间</div>
     </div>
 
@@ -47,7 +48,10 @@
     <div class="scene-wrap">
       <div class="scene-frame" id="scene-frame" data-view="fit">
         <div class="scene-scroll" id="scene-scroll">
-          <canvas id="scene" width="900" height="460"></canvas>
+          <div class="scene-canvas-wrap" id="scene-canvas-wrap">
+            <canvas id="scene" width="900" height="460"></canvas>
+            <div class="scene-labels" id="scene-labels"></div>
+          </div>
         </div>
         <div class="scene-badge" id="scene-badge">准备阶段</div>
         <div class="loot-pop" id="loot-pop"></div>
