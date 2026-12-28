@@ -1490,31 +1490,46 @@
         }
       }
     }
-    // 菜圃：窗台底部一排绿意（两侧窗都能看见）
+    // 菜圃：Lv1 窗台平铺 → Lv2 高架菜圃（支架抬高）→ Lv3 温室灯架（顶部补光灯管）
     if (b.garden > 0) {
       const n = [0, 3, 4, 5][b.garden] || 3;
       const prog = clamp(S.produce.garden / ([0, 180, 150, 120][b.garden] || 180), 0, 1);
+      const baseY = y + h - 3 - (b.garden >= 2 ? 9 : 0);
+      if (b.garden >= 2) {
+        ctx.fillStyle = sil;
+        ctx.fillRect(x + 8, baseY, w - 16, 3);
+        ctx.fillRect(x + 10, baseY + 3, 3, 9);
+        ctx.fillRect(x + w - 13, baseY + 3, 3, 9);
+        ctx.fillStyle = edge; ctx.fillRect(x + 8, baseY, w - 16, 1);
+      }
+      if (b.garden >= 3) {
+        const ly = y + 12;
+        ctx.fillStyle = 'rgba(255,224,158,0.62)'; ctx.fillRect(x + 10, ly, w - 20, 2.2);
+        glow(ctx, x + w / 2, ly + 2, 34, [255, 214, 140], 0.24);
+      }
       for (let i = 0; i < n; i++) {
         const px = x + 12 + i * ((w - 24) / Math.max(1, n - 1));
         const ph = 4 + prog * 11;
         ctx.strokeStyle = 'rgba(96,158,84,0.75)'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(px, y + h - 3);
-        ctx.quadraticCurveTo(px + Math.sin(now * 0.0015 + i) * 2, y + h - 3 - ph / 2, px, y + h - 3 - ph);
+        ctx.beginPath(); ctx.moveTo(px, baseY);
+        ctx.quadraticCurveTo(px + Math.sin(now * 0.0015 + i) * 2, baseY - ph / 2, px, baseY - ph);
         ctx.stroke();
         ctx.fillStyle = 'rgba(126,196,114,0.72)';
-        ctx.beginPath(); ctx.ellipse(px - 3, y + h - 3 - ph, 3.2, 1.8, -0.4, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(px + 3, y + h - 5 - ph, 3.2, 1.8, 0.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(px - 3, baseY - ph, 3.2, 1.8, -0.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(px + 3, baseY - 2 - ph, 3.2, 1.8, 0.4, 0, 7); ctx.fill();
       }
     }
-    // 吊灯：灯亮时窗顶垂下暖光吊灯
+    // 吊灯：Lv1 窗顶一盏暖光吊灯，Lv2 双灯照明（每窗两盏、更亮）
     if (b.lamp > 0 && lit) {
-      const lx = x + w / 2;
-      ctx.strokeStyle = 'rgba(40,28,20,0.85)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(lx, y + 3); ctx.lineTo(lx, y + 13); ctx.stroke();
-      ctx.fillStyle = 'rgba(38,26,18,0.9)';
-      ctx.beginPath(); ctx.moveTo(lx - 9, y + 13); ctx.lineTo(lx + 9, y + 13);
-      ctx.lineTo(lx + 5, y + 19); ctx.lineTo(lx - 5, y + 19); ctx.closePath(); ctx.fill();
-      glow(ctx, lx, y + 21, 26, [255, 214, 140], 0.45);
+      const lxs = b.lamp >= 2 ? [x + w * 0.30, x + w * 0.70] : [x + w / 2];
+      for (const lx of lxs) {
+        ctx.strokeStyle = 'rgba(40,28,20,0.85)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(lx, y + 3); ctx.lineTo(lx, y + 13); ctx.stroke();
+        ctx.fillStyle = 'rgba(38,26,18,0.9)';
+        ctx.beginPath(); ctx.moveTo(lx - 9, y + 13); ctx.lineTo(lx + 9, y + 13);
+        ctx.lineTo(lx + 5, y + 19); ctx.lineTo(lx - 5, y + 19); ctx.closePath(); ctx.fill();
+        glow(ctx, lx, y + 21, b.lamp >= 2 ? 30 : 26, [255, 214, 140], b.lamp >= 2 ? 0.52 : 0.45);
+      }
     }
     ctx.restore();
   }
@@ -1662,30 +1677,44 @@
         ctx.fillStyle = '#6e4840';
         ctx.beginPath(); ctx.arc(gx + 53, gy + 12, 2.4, 0, 7); ctx.fill();
       }
-      // 排气管（通向屋顶方向）
+      // 排气管（通向屋顶方向）；Lv2 加装粗消音筒 + 隔音罩，排烟更克制
+      const silenced = b.generator >= 2;
       ctx.fillStyle = '#6b736e'; ctx.fillRect(gx + 62, gy - 14, 5, 18);
-      for (let i = 0; i < 4; i++) {
+      if (silenced) {
+        ctx.fillStyle = '#454d49'; rr(ctx, gx + 58, gy - 22, 13, 12, 2); ctx.fill();
+        ctx.strokeStyle = '#6b746e'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = 'rgba(120,132,124,0.55)'; ctx.lineWidth = 1.4;
+        ctx.strokeRect(gx - 3, gy - 3, 78, 48);
+        ctx.fillStyle = '#252b28';
+        ctx.fillRect(gx + 4, gy + 42, 12, 4); ctx.fillRect(gx + 56, gy + 42, 12, 4);
+      }
+      const smokeN = silenced ? 2 : 4;
+      const smokeMul = silenced ? 0.55 : 1;
+      for (let i = 0; i < smokeN; i++) {
         const py = gy - 16 - i * 10 - ((now * 0.013) % 10);
         const px = gx + 64 + Math.sin(now * 0.002 + i) * (2 + i * 2);
-        ctx.fillStyle = `rgba(196,196,190,${(on ? 0.26 : 0.08) * (1 - i / 5)})`;
+        ctx.fillStyle = `rgba(196,196,190,${(on ? 0.26 : 0.08) * smokeMul * (1 - i / 5)})`;
         ctx.beginPath(); ctx.arc(px, py, 2.5 + i * 1.4, 0, 7); ctx.fill();
       }
       ctx.restore();
     }
 
-    // 警戒陷阱：屋外两侧，带尖刺与警示灯
+    // 警戒陷阱：Lv1 屋外两侧各一道绊线油罐；Lv2 双层警戒线（每侧再加一道前置油罐）
     if (b.traps > 0) {
-      for (const tx of [140, 780]) {
+      const spots = b.traps >= 2
+        ? [[140, 378], [176, 392], [780, 378], [744, 392]]
+        : [[140, 378], [780, 378]];
+      for (const [tx, ty] of spots) {
         ctx.strokeStyle = 'rgba(214,128,76,0.55)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(tx, 388); ctx.lineTo(tx + (tx < 400 ? 34 : -34), 405); ctx.stroke();
-        ctx.fillStyle = '#3a322c'; rr(ctx, tx - 5, 378, 10, 13, 1.5); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(tx, ty + 10); ctx.lineTo(tx + (tx < 450 ? 34 : -34), ty + 27); ctx.stroke();
+        ctx.fillStyle = '#3a322c'; rr(ctx, tx - 5, ty, 10, 13, 1.5); ctx.fill();
         ctx.fillStyle = '#c86a42';
         for (let i = 0; i < 3; i++) {
           ctx.beginPath();
-          ctx.moveTo(tx - 4 + i * 3, 378); ctx.lineTo(tx - 2.5 + i * 3, 373); ctx.lineTo(tx - 1 + i * 3, 378);
+          ctx.moveTo(tx - 4 + i * 3, ty); ctx.lineTo(tx - 2.5 + i * 3, ty - 5); ctx.lineTo(tx - 1 + i * 3, ty);
           ctx.fill();
         }
-        if (Math.sin(now * 0.005) > 0) glow(ctx, tx, 376, 12, [224, 90, 82], 0.35);
+        if (Math.sin(now * 0.005 + tx * 0.01) > 0) glow(ctx, tx, ty - 2, 12, [224, 90, 82], 0.35);
       }
     }
   }
