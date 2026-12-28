@@ -1348,28 +1348,6 @@
       ctx.beginPath(); ctx.ellipse(x, y + 12, 6, 2.5, 0, 0, 7); ctx.fill();
     }
   }
-  function drawDronePad(ctx, now) {
-    const on = S.build.drone > 0, x = 692, y = 138;
-    ctx.fillStyle = on ? '#3d4750' : '#2b3036';
-    ctx.beginPath(); ctx.ellipse(x, y + 16, 30, 8, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = on ? '#6ea8d8' : '#454b52'; ctx.lineWidth = 1.5; ctx.stroke();
-    if (on) {
-      ctx.fillStyle = 'rgba(110,168,216,0.5)'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-      ctx.fillText('H', x, y + 19);
-      const bob = S.busy ? -18 + Math.sin(now * 0.01) * 3 : 0;
-      ctx.save(); ctx.translate(0, bob);
-      ctx.fillStyle = '#9aa7b4'; rr(ctx, x - 11, y - 2, 22, 7, 2); ctx.fill();
-      ctx.fillStyle = '#e05a52'; ctx.beginPath(); ctx.arc(x, y + 1, 1.8, 0, 7); ctx.fill();
-      const spin = Math.sin(now * 0.05) * 3;
-      ctx.strokeStyle = '#8d99a5'; ctx.lineWidth = 1.5;
-      for (const d of [-15, 15]) {
-        ctx.beginPath(); ctx.moveTo(x + d * 0.6, y + 1); ctx.lineTo(x + d, y - 7); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(x + d - 7 - spin, y - 8); ctx.lineTo(x + d + 7 + spin, y - 8); ctx.stroke();
-      }
-      if (bob < -5) glow(ctx, x, y + 4, 22, [110, 168, 216], 0.2);
-      ctx.restore();
-    }
-  }
   function drawTraps(ctx, now) {
     if (!S.build.traps) return;
     for (const tx of [140, 780]) {
@@ -1495,11 +1473,6 @@
         ctx.beginPath(); ctx.arc(px, py, 2.5 + i * 1.4, 0, 7); ctx.fill();
       }
     }
-    if (S.build.drone > 0) {
-      const bob = S.busy ? -16 + Math.sin(now * 0.01) * 3 : 0;
-      glow(ctx, 692, 138 + bob, 22, [110, 168, 216], 0.18);
-    }
-
     // 两侧火海呼吸闪烁（随底图淡入才出现）
     if (blend > 0.15) {
       const f = 0.5 + 0.5 * Math.sin(now * 0.003) * Math.sin(now * 0.007 + 1);
@@ -1563,7 +1536,6 @@
     drawPurifier(ctx, now);
     drawGenerator(ctx, now, lit);
     drawLamp(ctx, lit, now);
-    drawDronePad(ctx, now);
     drawTraps(ctx, now);
     drawEavesRain(ctx, now, weather);
     if (lit) {

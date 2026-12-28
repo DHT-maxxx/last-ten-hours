@@ -378,6 +378,22 @@ body[data-phase="disaster"] .scene-caption {
   100% { opacity: 0; }
 }
 
+/* 士气崩溃常驻暗红 vignette（低于阈值时呼吸） */
+.morale-vignette {
+  position: fixed; inset: 0; z-index: 34; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(120,20,28,.22) 74%, rgba(168,30,38,.48) 100%);
+  box-shadow: inset 0 0 110px rgba(180,36,42,.35);
+  transition: opacity .6s ease;
+}
+.morale-vignette.on { opacity: 1; animation: moralePulse 2.6s ease-in-out infinite; }
+.morale-warn {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  background: rgba(120,20,28,.82); color: #ffd3cf; border: 1px solid rgba(232,82,74,.5);
+  border-radius: 4px; padding: 4px 12px; font-size: 11px; letter-spacing: 1px;
+  white-space: nowrap; box-shadow: 0 2px 14px rgba(0,0,0,.5);
+}
+@keyframes moralePulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
 /* 里程碑弹窗仪式感 */
 .modal-card.milestone { border-color: rgba(245,173,82,.5); box-shadow: 0 24px 70px rgba(0,0,0,.8), 0 0 40px rgba(245,173,82,.14), inset 0 1px 0 rgba(245,173,82,.22); animation: milestoneIn .45s ease-out; }
 .modal-card.milestone h2 { color: var(--amber); text-shadow: 0 0 18px rgba(245,173,82,.4); font-size: 22px; }

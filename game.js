@@ -76,7 +76,8 @@
     milestone() { tone(392, 0.5, 'sine', 0.07, 0); tone(494, 0.55, 'sine', 0.07, 0.14); tone(587, 0.8, 'sine', 0.08, 0.28); },
     event()  { tone(523, 0.16, 'triangle', 0.07, 0); tone(659, 0.24, 'triangle', 0.07, 0.15); },
     victory() { [392, 494, 587, 784].forEach((f, i) => tone(f, 1.1, 'sine', 0.08, i * 0.18)); },
-    die()    { tone(180, 1.1, 'sawtooth', 0.12, 0, 48); noise(0.6, 0.1, 0.05); }
+    die()    { tone(180, 1.1, 'sawtooth', 0.12, 0, 48); noise(0.6, 0.1, 0.05); },
+    lowMorale() { tone(78, 0.38, 'sine', 0.14, 0, 50); tone(70, 0.42, 'sine', 0.12, 0.45, 44); noise(0.45, 0.05, 0.15); }
   };
   function flashScreen(kind) {
     const el = $('alert-flash');
@@ -239,12 +240,11 @@
       phase: 'prep',           // prep | disaster | dead | victory
       deaths: m.deaths || 0,
       extraNotes: (m.extraNotes || []).slice(),
-      totalIntel: 0,
       cash: START_CASH + (m.bonusCash || 0),
       inv,
       build: {
         boards: 0, shelves: 0, generator: 0, lamp: 0, garden: 0,
-        stove: 0, workbench: 0, purifier: 0, drone: 0, traps: 0
+        stove: 0, workbench: 0, purifier: 0, traps: 0
       },
       genOn: false,
       vitals: { hunger: 92, thirst: 92, energy: 100, health: 100, morale: 80 },
@@ -252,7 +252,6 @@
       pressure: 0,
       stock: {},
       produce: { garden: 0, purifier: 0 },
-      drone: { dest: null, offers: [] },
       weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
@@ -340,6 +339,8 @@
       if (!S.flags.lowMorale) {
         S.flags.lowMorale = true;
         log('【士气崩溃】太久没见光、没喘口气，你手抖得握不住钉子，身体一点点垮下去。点亮灯、喝碗热汤能缓过来。', 'warn');
+        toast('士气崩溃：身体在一点点垮下去，快点亮灯、喝碗热汤！');
+        flashScreen('wave'); SFX.lowMorale();
       }
     } else if (v.morale >= 30 && S.flags.lowMorale) {
       S.flags.lowMorale = false;
@@ -489,9 +490,9 @@
       id: 'stranger', icon: '🚪', title: '门外的敲门声',
       text: '半夜，门被轻轻叩了两下。猫眼外是个浑身是血的人，怀里抱着个孩子，嘴唇冻得发紫：「求你……给点吃的，天亮就走。」',
       choices: [
-        { label: '塞给他罐头和药', hint: '罐头×2 药×1 · 士气+12 情报+1', tone: 'good',
+        { label: '塞给他罐头和药', hint: '罐头×2 药×1 · 士气+12', tone: 'good',
           cond: () => S.inv.food >= 2 && S.inv.meds >= 1,
-          apply: () => { S.inv.food -= 2; S.inv.meds -= 1; S.vitals.morale = clamp(S.vitals.morale + 12, 0, 100); S.inv.intel += 1; S.totalIntel += 1; return '他姓陈，是电网的技工。临走留下一张中继站地图（情报×1），你心里踏实了些。'; } },
+          apply: () => { S.inv.food -= 2; S.inv.meds -= 1; S.vitals.morale = clamp(S.vitals.morale + 12, 0, 100); return '他姓陈，是电网的技工。临走低声说了句「北边还有活人」，你心里踏实了些。'; } },
         { label: '只给一罐吃的', hint: '罐头×1 · 士气+5', tone: 'good',
           cond: () => S.inv.food >= 1,
           apply: () => { S.inv.food -= 1; S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return '他捧着罐头消失在街角，没再回头。'; } },
@@ -515,7 +516,7 @@
     },
     {
       id: 'airdrop', icon: '📦', title: '废墟里的补给箱',
-      text: '无人机在两条街外的超市废墟上发现一只没被翻过的应急箱，封条还在。可那片街区，天黑后就不干净了。',
+      text: '从二楼窗口望出去，两条街外的超市废墟上有一只没被翻过的应急箱，封条还在。可那片街区，天黑后就不干净了。',
       choices: [
         { label: '亲自摸过去搬', hint: '体力-18 可能受伤 · 大量物资', tone: 'good',
           apply: () => {
@@ -525,9 +526,9 @@
             S.inv.food += 5; S.inv.water += 4; S.inv.fuel += 3; S.inv.meds += 1;
             return `你摸黑搬回一箱物资：罐头×5、水×4、燃料×3、药×1${hurt ? '，回来的路上被碎玻璃划开一道口子（生命-12）' : '，侥幸没碰上尸群'}。`;
           } },
-        { label: '派无人机吊回来', hint: '电池×2 · 少量物资', tone: 'good',
-          cond: () => S.build.drone >= 1 && S.inv.battery >= 2,
-          apply: () => { S.inv.battery -= 2; S.inv.food += 2; S.inv.water += 2; return '无人机吊回罐头×2、水×2，没惊动任何东西。'; } },
+        { label: '用长绳远远勾过来', hint: '体力-8 · 少量物资', tone: 'good',
+          cond: () => S.vitals.energy >= 10,
+          apply: () => { S.vitals.energy = clamp(S.vitals.energy - 8, 0, 100); S.inv.food += 2; S.inv.water += 2; return '你甩出系着铁钩的长绳，把箱子拖到墙根，勾回罐头×2、水×2，没敢再往里探。'; } },
         { label: '不值得冒险，放弃', hint: '无消耗', tone: 'info',
           apply: () => { return '你拉上窗帘。箱子还在那儿，但活着比什么都重要。'; } }
       ]
@@ -550,9 +551,9 @@
       id: 'radio', icon: '📻', title: '电台里的微弱的信号',
       text: '收音机里忽然挤出一段断续的人声：「……还有活人吗……北岭……坐标……」信号被电流撕得支离破碎。',
       choices: [
-        { label: '通电回应并解码', hint: '电池×1 · 情报+1 士气+6', tone: 'good',
+        { label: '通电回应并解码', hint: '电池×1 · 士气+8', tone: 'good',
           cond: () => S.inv.battery >= 1,
-          apply: () => { S.inv.battery -= 1; S.inv.intel += 1; S.totalIntel += 1; S.vitals.morale = clamp(S.vitals.morale + 6, 0, 100); return '你记下了坐标与一段幸存者口令（情报×1），知道自己并不是孤身一人。'; } },
+          apply: () => { S.inv.battery -= 1; S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100); return '你记下了那段断续的坐标与口令，知道自己并不是孤身一人。'; } },
         { label: '保持静默', hint: '省电 · 不暴露位置', tone: 'info',
           apply: () => { return '你按灭电台。这段声音也许是救命索，也许是诱饵。'; } }
       ]
@@ -683,7 +684,7 @@
       <h2>你又死了一次</h2>
       <p class="quote">${reason}。门窗的木屑混着血，窗外那些东西还在慢慢走。<br>然后，时间倒流了。</p>
       <div class="stat-big">死亡次数 ${S.deaths + 1}</div>
-      <p>本次存活：${survived} · 累积情报：${S.totalIntel}</p>
+      <p>本次存活：${survived} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length}</p>
       <p>但这一次，你带回了更完整的记忆。<b>又一条前世预言被点亮，且重生资金 +¥100。</b></p>
       <div class="modal-actions"><button id="btn-respawn">回到十小时前</button></div>
     `);
@@ -722,7 +723,7 @@
     showModal(`
       <h2>黎明 · 你活下来了</h2>
       <p class="quote">第七天清晨，地平线上传来螺旋桨的声音。<br>窗外仍是游荡的尸群，屋里有菜、有汤，还有一盏始终亮着的灯。</p>
-      <p>死亡次数：${S.deaths} · 累积情报：${S.totalIntel} · 门窗加固：Lv.${S.build.boards}</p>
+      <p>死亡次数：${S.deaths} · 门窗加固：Lv.${S.build.boards} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length}</p>
       <div class="modal-actions">
         <button class="ghost" id="btn-continue">继续无尽生存</button>
         <button id="btn-newgame">再活一次</button>
@@ -740,9 +741,11 @@
 
   function isNoteOpen(p) {
     if (p.open || S.extraNotes.includes(p.id)) return true;
-    if (p.need === 'intel1') return S.totalIntel >= 1;
-    if (p.need === 'intel3') return S.totalIntel >= 3;
-    if (p.need === 'intel5') return S.totalIntel >= 5;
+    // 随存活天数自然回想起；提前一天给到，让玩家来得及准备
+    if (p.need && p.need.startsWith('day')) {
+      const day = Number(p.need.slice(3));
+      return S.phase !== 'prep' && (S.time - PREP_MINUTES) / 1440 >= day - 1;
+    }
     return false;
   }
 
@@ -885,45 +888,6 @@
     renderAll();
   }
 
-  function launchDrone(destId) {
-    if (!S.build.drone) { toast('先造一架无人机。'); return; }
-    if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    const cost = S.build.drone >= 2 ? 1 : 2;
-    if (S.inv.battery < cost) { toast(`无人机出勤需要电池 ×${cost}`); return; }
-    const dest = DESTS.find(d => d.id === destId);
-    S.inv.battery -= cost;
-    const trip = S.build.drone >= 2 ? 40 : 60;
-    busyAction(`无人机飞往${dest.name}`, trip, () => {
-      const offers = dest.offers.slice().sort(() => Math.random() - 0.5).slice(0, S.build.drone >= 2 ? 3 : 2);
-      S.drone.dest = destId;
-      S.drone.offers = offers;
-      const gotIntel = S.build.drone >= 2 ? 1 : (Math.random() < 0.55 ? 1 : 0);
-      if (gotIntel) {
-        S.inv.intel += 1;
-        S.totalIntel += 1;
-      }
-      log(`无人机从${dest.name}返航，带回 ${offers.length} 条交易报价${gotIntel ? '与 1 份情报' : ''}。`, 'good');
-    });
-  }
-
-  function doTrade(idx) {
-    const o = S.drone.offers[idx];
-    if (!o) return;
-    if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    const cap = capacity() - usedCap();
-    const outCount = Object.values(o.give).reduce((a, b) => a + b, 0);
-    if (cap < outCount) { toast('仓库放不下换回来的东西，先扩货架。'); return; }
-    if (!canAfford(o.want)) { toast('换出去的东西不够。'); return; }
-    pay(o.want);
-    const summary = Object.entries(o.give).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
-    const dest = DESTS.find(d => d.id === S.drone.dest);
-    busyAction('与' + dest.name + '交接物资', 10, () => {
-      for (const [k, v] of Object.entries(o.give)) S.inv[k] += v;
-      S.drone.offers.splice(idx, 1);
-      log(`和${dest.name}换回 ${summary}。`, 'good');
-    });
-  }
-
   /* -------------------- 渲染：状态与 UI -------------------- */
   function vitalHTML(name, val, max, color, text) {
     const pct = max ? clamp(val / max * 100, 0, 100) : 0;
@@ -943,7 +907,8 @@
     html += vitalHTML('口渴', v.thirst, 100, v.thirst < 25 ? '#e05a52' : '#6ea8d8');
     html += vitalHTML('体力', v.energy, 100, '#74c17a');
     html += vitalHTML('生命', v.health, 100, v.health < 35 ? '#e05a52' : '#e07a82');
-    html += vitalHTML('士气', v.morale, 100, lampOn() ? '#f2a94b' : '#8892a0');
+    const lowMorale = S.phase === 'disaster' && v.morale < 15;
+    html += vitalHTML('士气', v.morale, 100, lowMorale ? '#e05a52' : lampOn() ? '#f2a94b' : '#8892a0');
     html += statHTML('现金', '¥' + Math.floor(S.cash), '采购本钱');
     html += statHTML('仓库', `${usedCap()}/${capacity()}`, `货架 Lv.${S.build.shelves}`, usedCap() >= capacity() ? '#e05a52' : '#f2a94b');
     html += vitalHTML('门窗耐久', S.doorHP, doorMaxHP(), S.doorHP < doorMaxHP() * 0.4 ? '#e05a52' : '#c49766', `${Math.round(S.doorHP)}/${doorMaxHP()}`);
@@ -951,6 +916,8 @@
       S.pressure > boardsDefense() + trapsDefense() ? '尸群正在压制门窗' : '防线尚稳',
       S.pressure > boardsDefense() + trapsDefense() ? '#e05a52' : '#74c17a');
     $('vitals').innerHTML = html;
+    const vig = $('morale-vignette');
+    if (vig) vig.classList.toggle('on', lowMorale);
   }
 
   function renderClock() {
@@ -1046,7 +1013,6 @@
     if (S.tab === 'shop') html = panelShop();
     else if (S.tab === 'build') html = panelBuild();
     else if (S.tab === 'craft') html = panelCraft();
-    else if (S.tab === 'drone') html = panelDrone();
     else if (S.tab === 'storage') html = panelStorage();
     else html = panelLog();
     if (html !== lastPanelHTML) {
@@ -1060,8 +1026,8 @@
   function panelShop() {
     if (S.phase !== 'prep') {
       return `<div class="panel-head"><h2>采购</h2><span>已封锁</span></div>
-        <div class="hint">城市沦陷后无法再外出。物资只能靠屋内生产、合成，或派无人机与远方幸存者交换。</div>
-        <div class="card"><div class="card-title">前世提醒</div><div class="card-desc">该囤的没囤够，现在就只能自己造。点「建造」「合成」「无人机」继续活下去。</div></div>`;
+        <div class="hint">城市沦陷后无法再外出。物资只能靠屋内生产与工作台合成，偶尔也会有幸存者上门或电台传来消息。</div>
+        <div class="card"><div class="card-title">前世提醒</div><div class="card-desc">该囤的没囤够，现在就只能自己造。点「建造」「合成」继续活下去。</div></div>`;
     }
     let h = `<div class="panel-head"><h2>外出采购</h2><span>剩余 ${Math.ceil(PREP_MINUTES - S.time)} 分钟 · 现金 ¥${Math.floor(S.cash)}</span></div>
       <div class="hint">库存会随倒计时被其他幸存者抢空。采购含往返搬运耗时；仓库容量由「储物货架」决定。</div>`;
@@ -1135,37 +1101,6 @@
     return h;
   }
 
-  function panelDrone() {
-    if (!S.build.drone) {
-      return `<div class="panel-head"><h2>无人机</h2><span>未解锁</span></div>
-        <div class="hint">造出侦察无人机后，就能飞出围墙，用富余物资跟远方幸存者换东西，并带回情报。</div>`;
-    }
-    let h = `<div class="panel-head"><h2>无人机 · 幸存者联络</h2><span>电池 ${S.inv.battery} · 情报 ${S.inv.intel}</span></div>
-      <div class="hint">出勤消耗电池 ${S.build.drone >= 2 ? 1 : 2} 枚与 ${S.build.drone >= 2 ? 40 : 60} 分钟。情报会点亮「前世笔记」里的预言。</div>`;
-    for (const d of DESTS) {
-      h += `<div class="card">
-        <div class="card-top"><div class="card-title">${d.name}<span class="tag info">${d.tag}</span></div>
-          <button class="act-btn alt" data-launch="${d.id}" ${!S.busy && S.inv.battery >= (S.build.drone >= 2 ? 1 : 2) ? '' : 'disabled'}>派无人机</button></div>
-        <div class="card-desc">${d.desc}</div>
-        ${S.drone.dest === d.id ? renderOffers(d) : ''}
-      </div>`;
-    }
-    return h;
-  }
-
-  function renderOffers(dest) {
-    if (!S.drone.offers.length) return `<div class="card-desc" style="color:var(--dim)">暂无报价，再派一次无人机吧。</div>`;
-    return S.drone.offers.map((o, i) => {
-      const give = Object.entries(o.give).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
-      const can = canAfford(o.want) && !S.busy &&
-        capacity() - usedCap() >= Object.values(o.give).reduce((a, b) => a + b, 0);
-      return `<div class="stock-row">
-        <span class="name">换回 <b style="color:var(--green)">${give}</b><br><span class="meta">付出：${costText(o.want)}</span></span>
-        <button class="mini-btn" data-trade="${i}" ${can ? '' : 'disabled'}>交换</button>
-      </div>`;
-    }).join('');
-  }
-
   function panelStorage() {
     let h = `<div class="panel-head"><h2>仓库</h2><span>${usedCap()} / ${capacity()} 格</span></div>
       <div class="hint">物资分门别类码在货架上。点击快捷栏可吃喝、用药、抢修、休息。</div>
@@ -1193,8 +1128,6 @@
     body.querySelectorAll('[data-sweep]').forEach(el => el.onclick = () => sweep(el.dataset.sweep));
     body.querySelectorAll('[data-build]').forEach(el => el.onclick = () => build(el.dataset.build));
     body.querySelectorAll('[data-craft]').forEach(el => el.onclick = () => craft(el.dataset.craft));
-    body.querySelectorAll('[data-launch]').forEach(el => el.onclick = () => launchDrone(el.dataset.launch));
-    body.querySelectorAll('[data-trade]').forEach(el => el.onclick = () => doTrade(Number(el.dataset.trade)));
   }
 
   // 前 3 步引导：扩货架 → 钉窗 → 开发电机，随建造实时打勾，全部完成后自动收起
@@ -1241,11 +1174,11 @@
   function showNotes() {
     const notes = PROPHECIES.map(p => {
       const open = isNoteOpen(p);
-      return `<div class="note-item ${open ? '' : 'locked'}"><span class="when">${p.when}</span>${open ? p.text : '尚未回想起这段记忆……（靠情报或一次死亡解锁）'}</div>`;
+      return `<div class="note-item ${open ? '' : 'locked'}"><span class="when">${p.when}</span>${open ? p.text : '尚未回想起这段记忆……（随存活天数或一次死亡解锁）'}</div>`;
     }).join('');
     showModal(`
       <h2>前世笔记</h2>
-      <p class="quote">「我已经死过一次。」<br>这些是上一世用命换来的时间点。已点亮 ${countOpenNotes()} / ${PROPHECIES.length} 条 · 死亡 ${S.deaths} 次 · 累积情报 ${S.totalIntel}</p>
+      <p class="quote">「我已经死过一次。」<br>这些是上一世用命换来的时间点。已点亮 ${countOpenNotes()} / ${PROPHECIES.length} 条 · 死亡 ${S.deaths} 次</p>
       ${notes}
       <div class="modal-actions"><button id="btn-close-notes">合上笔记</button></div>
     `);
@@ -1258,14 +1191,14 @@
       <h2>最后十小时</h2>
       <p class="quote">十小时后，这座城市将被丧尸吞没。<br>只有我知道 —— 因为我已经死过一次。</p>
       <p>抓紧时间：<b>罐头、种子、药物、设备、燃料</b>，疯狂采购，全部搬回家。<br>钉死门窗，摆好货架，装上发电机，把小屋改造成末世堡垒。</p>
-      <p>灾难降临后，窗外是游荡的尸群，屋里有我种的菜、炖的汤和一盏亮着的灯。<br>缺东西就自己造，用无人机和远方的幸存者交换物资和情报。</p>
+      <p>灾难降临后，窗外是游荡的尸群，屋里有我种的菜、炖的汤和一盏亮着的灯。<br>缺东西就自己造；偶尔有幸存者叩门、电台里传来断续的呼救，那是外界仅剩的消息。</p>
       <h3>开局前 3 步（照做能少死一次）</h3>
       <div class="intro-steps">
         <div class="intro-step"><span class="n">1</span><span><b>先搭「储物货架 Lv.1」</b> —— 仓库只有 100 格，塞满就搬不进木材了（开局自带木 16 / 铁 8，够直接搭）。</span></div>
         <div class="intro-step"><span class="n">2</span><span><b>钉「门窗加固 Lv.1」</b> —— 第一道防线，先守住窗再谈别的。</span></div>
         <div class="intro-step"><span class="n">3</span><span><b>装「发电机」并点「室内灯」</b> —— 有灯才有士气、才种得了菜，灾变后的命根子。</span></div>
       </div>
-      <p>右侧标签页负责「采购 / 建造 / 合成 / 无人机 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
+      <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
       <div class="modal-actions"><button id="btn-start">开始倒计时</button></div>
     `);
     $('btn-start').onclick = () => { S.speed = 1; closeModal(); renderClock(); };
@@ -1284,6 +1217,7 @@
       S = d;
       S.speed = 1;
       S.busy = null; // 不恢复未完成的动作
+      if (S.tab === 'drone') S.tab = 'build'; // 无人机系统已移除，旧存档标签兜底
       if (S.phase === 'dead' || S.phase === 'victory') S.phase = 'disaster';
       S.flags = S.flags || {};
       if (S.flags.victory === undefined && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) S.flags.victory = true;
@@ -1335,7 +1269,6 @@
         if (b.id === 'stove' || b.id === 'workbench') {
           S.tab = 'craft'; toast(b.name + '：打开合成台'); renderPanel(); return;
         }
-        if (b.id === 'drone') { S.tab = 'drone'; toast('无人机：查看幸存者联络'); renderPanel(); return; }
         S.tab = 'build';
         toast(`${b.name} Lv.${S.build[b.id]}：${b.levels[Math.min(S.build[b.id], b.max - 1)].label}`);
         renderPanel();

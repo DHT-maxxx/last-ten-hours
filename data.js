@@ -20,11 +20,10 @@ const ITEMS = {
   fuel:    { name: '燃料',   short: '油', color: '#e07a52', kind: 'material' },
   parts:   { name: '零件',   short: '件', color: '#b8c4d0', kind: 'material' },
   battery: { name: '电池',   short: '电', color: '#d9d46a', kind: 'material' },
-  molotov: { name: '燃烧瓶', short: '焰', color: '#ef6c4d', kind: 'tool' },
-  intel:   { name: '情报',   short: '情', color: '#a98cd8', kind: 'info' }
+  molotov: { name: '燃烧瓶', short: '焰', color: '#ef6c4d', kind: 'tool' }
 };
 
-const MATERIAL_KEYS = ['food','water','seeds','veg','soup','meds','wood','metal','fuel','parts','battery','molotov','intel'];
+const MATERIAL_KEYS = ['food','water','seeds','veg','soup','meds','wood','metal','fuel','parts','battery','molotov'];
 
 /* 采购地点：stock 随时间流逝会被其他幸存者抢购（decay 为每 60 分钟减少量） */
 const LOCATIONS = [
@@ -70,7 +69,7 @@ const LOCATIONS = [
   },
   {
     id: 'electronics', name: '电子城', icon: '电', time: 50,
-    desc: '发电机零件、电池与无人机模块。关门最早的一处。',
+    desc: '发电机零件、电池与工具模块。关门最早的一处。',
     stock: { parts: 30, battery: 14, metal: 12, fuel: 4 },
     price: { parts: 22, battery: 30, metal: 10, fuel: 24 },
     decay: { parts: 1.6, battery: 1, metal: 0.8, fuel: 0.4 },
@@ -145,14 +144,6 @@ const BUILDINGS = [
     ]
   },
   {
-    id: 'drone', name: '侦察无人机', max: 2, pos: [692, 135, 74, 60], req: { workbench: 1 },
-    desc: '飞出围墙，与远方的幸存者交换物资和情报。',
-    levels: [
-      { cost: { parts: 5, metal: 4, battery: 2 }, time: 60, label: '短距无人机', effect: '解锁幸存者交易，单次耗电池 2' },
-      { cost: { parts: 5, battery: 3, metal: 4 }, time: 45, label: '增程改装', effect: '航程更短、耗电池 1，带回更多情报' }
-    ]
-  },
-  {
     id: 'traps', name: '警戒陷阱', max: 2, pos: [760, 315, 90, 100],
     desc: '在屋外布下噪音与火油陷阱，削弱逼近的尸群。',
     levels: [
@@ -165,7 +156,7 @@ const BUILDINGS = [
 /* 合成配方 */
 const RECIPES = [
   { id: 'parts',   name: '拆解再造零件', out: { parts: 2 },  cost: { metal: 4, wood: 2 }, time: 20, desc: '把废料和木料拆成能用的零件。' },
-  { id: 'battery', name: '手工电池',     out: { battery: 1 }, cost: { metal: 1, parts: 1, fuel: 1 }, time: 25, desc: '给灯和无人机续命。' },
+  { id: 'battery', name: '手工电池',     out: { battery: 1 }, cost: { metal: 1, parts: 1, fuel: 1 }, time: 25, desc: '给灯和电台续命。' },
   { id: 'soup',    name: '炖一锅热汤',   out: { soup: 2 },   cost: { veg: 2, water: 2, fuel: 1 }, time: 25, req: { stove: 1 }, desc: '蔬菜、清水与一点火，是末世最奢侈的东西。' },
   { id: 'molotov', name: '燃烧瓶',       out: { molotov: 1 }, cost: { fuel: 2, metal: 1 }, time: 15, desc: '尸潮压上来时，往窗外扔一只。' },
   { id: 'meds',    name: '草药制剂',     out: { meds: 1 },   cost: { veg: 3, water: 1 }, time: 30, req: { stove: 1 }, desc: '用自己种的菜熬出应急药剂。' },
@@ -173,54 +164,15 @@ const RECIPES = [
   { id: 'fuel',    name: '木煤气',       out: { fuel: 4 },   cost: { wood: 3 }, time: 30, req: { stove: 1 }, desc: '缺油就自己造：闷烧木料，给发电机续命，让灯一直亮着。' }
 ];
 
-/* 远方幸存者据点 */
-const DESTS = [
-  {
-    id: 'north', name: '北岭中继站', tag: '燃料 / 零件',
-    desc: '一群昔日的电网工程师守着山头的中继塔。他们缺食物，不缺金属。',
-    likes: ['food', 'meds'],
-    offers: [
-      { give: { fuel: 5 }, want: { food: 3 } },
-      { give: { parts: 3 }, want: { food: 2, meds: 1 } },
-      { give: { battery: 2 }, want: { meds: 1 } },
-      { give: { metal: 5 }, want: { food: 3 } }
-    ]
-  },
-  {
-    id: 'harbor', name: '旧港渔村', tag: '食物 / 水 / 种子',
-    desc: '靠渔船和雨水活着的人家。他们愿意用粮换金属工具。',
-    likes: ['metal', 'wood'],
-    offers: [
-      { give: { food: 4 }, want: { metal: 4 } },
-      { give: { water: 5 }, want: { wood: 6 } },
-      { give: { seeds: 4 }, want: { metal: 3 } },
-      { give: { metal: 5 }, want: { veg: 4 } },
-      { give: { wood: 8 }, want: { veg: 3 } },
-      { give: { wood: 10 }, want: { food: 3 } }
-    ]
-  },
-  {
-    id: 'lab', name: '地下实验室', tag: '药物 / 情报',
-    desc: '穿白大褂的人还留在地下三层。他们对新鲜蔬菜兴趣大得反常。',
-    likes: ['veg', 'seeds'],
-    offers: [
-      { give: { meds: 2 }, want: { veg: 3 } },
-      { give: { parts: 4 }, want: { seeds: 3 } },
-      { give: { intel: 1, battery: 1 }, want: { veg: 2 } },
-      { give: { battery: 2 }, want: { veg: 3 } }
-    ]
-  }
-];
-
-/* 前世笔记：部分预言一开始就知道，其余靠情报或死亡解锁 */
+/* 前世笔记：开局已知前 4 条，其余随存活天数回想起，或一次死亡后解锁 */
 const PROPHECIES = [
   { id: 'p1', when: '第 1 小时', text: '超市的罐头在第四小时就会被抢空一半。先搬食物和水 —— 但记得早点搭「储物货架」扩容，仓库塞满就什么都搬不回来了。', open: true },
   { id: 'p2', when: '第 3 小时', text: '加油站剩下的燃料撑不到下午。油必须在三小时内拉回家，一升都别留。', open: true },
   { id: 'p3', when: '第 1 夜',   text: '第一夜不会有大事。别通宵钉窗，把力气留给发电机和灯。', open: true },
   { id: 'p4', when: '第 3 夜',   text: '第三夜北面的尸群会撞后窗，门窗二级才扛得住 —— 但这只是开始。第五夜、第七夜黎明前还有一波比一波凶的大尸潮：门窗要冲到三级、布下警戒陷阱，再存几只燃烧瓶压阵，别把家底全砸在第三夜。', open: true },
-  { id: 'p5', when: '交易',      text: '北岭中继站只认罐头和药，拿金属去换会被直接赶回来。', open: false, need: 'intel1' },
-  { id: 'p6', when: '第 5 夜',   text: '第五夜和第七夜黎明前各有一波大尸潮，第七夜最凶。燃烧瓶、抢修用的木料和金属都留到这两夜，别提前耗光。', open: false, need: 'intel3' },
-  { id: 'p7', when: '第 7 天',   text: '撑到第七天，北边的救援队会沿着亮灯的屋子找过来。灯别灭。', open: false, need: 'intel5' }
+  { id: 'p5', when: '第 2 天',   text: '第二天起，门外偶尔会有活人叩门，电台里也会挤出断续的求救声。帮一把能换来心安，也换得一线外界的消息，但别把过冬的口粮全送出去。', open: false, need: 'day2' },
+  { id: 'p6', when: '第 4 天',   text: '第五夜和第七夜黎明前各有一波大尸潮，第七夜最凶。燃烧瓶、抢修用的木料和金属都留到这两夜，别提前耗光。', open: false, need: 'day4' },
+  { id: 'p7', when: '第 6 天',   text: '撑到第七天，北边的救援队会沿着亮灯的屋子找过来。灯别灭。', open: false, need: 'day6' }
 ];
 
 /* 氛围文案 */
