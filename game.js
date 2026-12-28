@@ -18,6 +18,7 @@
   let flashDoor = 0;
   let zeds = [];
   let lastPanelHTML = '';
+  let panelPointerDown = false;   // 正在按压面板内控件：暂缓重建 DOM，避免吞掉点击
   let viewMode = window.innerWidth <= 640 ? 'zoom' : 'fit';
   let lastQuickHTML = '';
   let modalLocked = false;   // 事件/里程碑弹窗：暂停时间且不允许点遮罩关闭
@@ -1040,6 +1041,9 @@
   }
 
   function renderPanel() {
+    // 玩家正在按下按钮时重建 innerHTML 会让 mousedown/mouseup 落在不同节点上，
+    // 浏览器就不派发 click —— 表现就是「第一下没反应，要点两次」。按下期间跳过重绘。
+    if (panelPointerDown) return;
     const body = $('panel-body');
     const scroll = body.scrollTop;
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
@@ -1155,13 +1159,22 @@
 
   function bindPanel() {
     const body = $('panel-body');
-    body.querySelectorAll('[data-buy]').forEach(el => el.onclick = () => {
-      const [loc, item, qty] = el.dataset.buy.split('|');
-      buy(loc, item, Number(qty));
+    if (body.dataset.bound) return;   // 事件委托只绑一次，容器永不替换
+    body.dataset.bound = '1';
+    // 记录按压状态，配合 renderPanel 跳过按压期间的 DOM 重建
+    body.addEventListener('pointerdown', () => { panelPointerDown = true; });
+    window.addEventListener('pointerup', () => { panelPointerDown = false; });
+    window.addEventListener('pointercancel', () => { panelPointerDown = false; });
+    body.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft]');
+      if (!el || !body.contains(el)) return;
+      if (el.dataset.buy) {
+        const [loc, item, qty] = el.dataset.buy.split('|');
+        buy(loc, item, Number(qty));
+      } else if (el.dataset.sweep) sweep(el.dataset.sweep);
+      else if (el.dataset.build) build(el.dataset.build);
+      else if (el.dataset.craft) craft(el.dataset.craft);
     });
-    body.querySelectorAll('[data-sweep]').forEach(el => el.onclick = () => sweep(el.dataset.sweep));
-    body.querySelectorAll('[data-build]').forEach(el => el.onclick = () => build(el.dataset.build));
-    body.querySelectorAll('[data-craft]').forEach(el => el.onclick = () => craft(el.dataset.craft));
   }
 
   // 前 3 步引导：扩货架 → 钉窗 → 开发电机，随建造实时打勾，全部完成后自动收起
@@ -1450,6 +1463,7 @@
   }
 
   /* -------------------- 启动 -------------------- */
+  bindPanel();
   if (load()) {
     renderAll();
   } else {
