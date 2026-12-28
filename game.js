@@ -996,6 +996,17 @@
         el.onclick = () => { const b = buttons.find(x => x.id === el.dataset.q); if (b && b.cond) b.fn(); };
       });
     }
+    const busyBar = $('busy-bar');
+    if (S.busy) {
+      const pct = Math.round((1 - S.busy.remain / S.busy.total) * 100);
+      const leftMin = Math.ceil(S.busy.remain);
+      $('busy-bar-label').textContent = '正在：' + S.busy.label;
+      $('busy-bar-pct').textContent = `剩余 ${leftMin} 分钟 · ${pct}%`;
+      $('busy-bar-fill').style.width = pct + '%';
+      busyBar.classList.remove('hidden');
+    } else {
+      busyBar.classList.add('hidden');
+    }
     $('scene-tip').textContent = S.busy
       ? `正在：${S.busy.label} · ${Math.round((1 - S.busy.remain / S.busy.total) * 100)}%`
       : '点击屋内设施可进行操作';

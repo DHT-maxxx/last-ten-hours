@@ -222,6 +222,25 @@ body[data-phase="disaster"] .scene-caption {
   border-left-color: var(--blood); background: linear-gradient(90deg, rgba(168,38,32,.11), transparent);
 }
 
+/* ---------- 改造进度条（仅在忙碌时显示，醒目） ---------- */
+.busy-bar {
+  background: linear-gradient(90deg, rgba(245,173,82,.16), rgba(245,173,82,.05));
+  border: 1px solid rgba(245,173,82,.6);
+  border-radius: 6px; padding: 7px 11px 8px;
+  box-shadow: 0 0 16px rgba(245,173,82,.18), inset 0 1px 0 rgba(245,173,82,.2);
+}
+.busy-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.busy-bar-label { font-size: 12px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busy-bar-label::before { content: '⏳ '; }
+.busy-bar-pct { font-size: 12px; font-weight: 700; color: var(--amber); font-family: var(--mono); white-space: nowrap; }
+.busy-bar-track { height: 7px; border-radius: 4px; background: rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(245,173,82,.22); }
+.busy-bar-fill {
+  height: 100%; width: 0; border-radius: 3px;
+  background: linear-gradient(90deg, var(--amber-deep), var(--amber));
+  box-shadow: 0 0 10px rgba(245,173,82,.6);
+  transition: width .18s linear;
+}
+
 /* ---------- Side Panel ---------- */
 .panel {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
@@ -504,6 +523,10 @@ body[data-phase="disaster"] .scene-caption {
   .scene-frame[data-view="fit"] #scene { width: 100%; }
   .scene-badge { font-size: 11px; padding: 5px 10px; }
   .scene-tip { display: none; }
+  .busy-bar { padding: 9px 11px 10px; }
+  .busy-bar-label { font-size: 13px; }
+  .busy-bar-pct { font-size: 13px; }
+  .busy-bar-track { height: 9px; }
   .scene-view-btn { font-size: 11px; padding: 5px 10px; }
   .scene-pan-hint .hint-desktop { display: none; }
   .scene-pan-hint .hint-touch { display: inline; }
