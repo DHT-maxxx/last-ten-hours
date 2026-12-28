@@ -1409,6 +1409,240 @@
   }
 
   /* ---------------- AI 底图 + 动态叠加层 ---------------- */
+  /* ---------------- 写实底图：透窗可见的屋内设施 ---------------- */
+  // 底图是「从屋外看小屋」的视角，两扇暖光窗是看见屋内的唯一窗口。
+  // 玩家建成的设施以暖色剪影透窗呈现，随等级变得丰富，避免卡通方块贴在外墙上。
+  const WIN_L = [197, 220, 113, 90], WIN_R = [635, 220, 110, 90];
+  function winSilhouette(ctx, x, y, w, h, now, lit, side) {
+    const sil = 'rgba(28,17,11,0.78)';
+    const edge = 'rgba(255,201,126,0.24)';
+    const b = S.build;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x + 3, y + 3, w - 6, h - 6); ctx.clip();
+    // 屋内暖色纵深（灯亮时更明显）
+    if (lit) {
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, 'rgba(255,202,120,0.10)');
+      g.addColorStop(1, 'rgba(255,160,70,0.02)');
+      ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    }
+
+    if (side === 'left') {
+      // 储物货架：随等级加高、罐头/箱子排满
+      if (b.shelves > 0) {
+        const sw = 46, sx = x + 8, sy = y + h - 6 - (14 + 12 * b.shelves);
+        ctx.fillStyle = sil; ctx.fillRect(sx, sy, sw, 14 + 12 * b.shelves);
+        ctx.fillStyle = edge;
+        for (let r = 0; r <= b.shelves; r++) ctx.fillRect(sx, sy + r * 12, sw, 1.2);
+        const rows = b.shelves;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < 4; c++) {
+            const cx = sx + 4 + c * 10, cy = sy + r * 12 + 3;
+            ctx.fillStyle = 'rgba(36,22,14,0.85)';
+            ctx.fillRect(cx, cy, 7, 8);
+            ctx.fillStyle = edge; ctx.fillRect(cx, cy, 7, 1);
+          }
+        }
+      }
+      // 净水器：立式滤水桶，微微泛蓝
+      if (b.purifier > 0) {
+        const px = x + w - 24, py = y + h - 48;
+        ctx.fillStyle = sil; rr(ctx, px, py, 16, 42, 2); ctx.fill();
+        ctx.fillStyle = lit ? 'rgba(122,186,224,0.30)' : 'rgba(90,140,170,0.16)';
+        ctx.fillRect(px + 3, py + 8, 10, 24);
+        ctx.fillStyle = edge; ctx.fillRect(px + 3, py + 4, 10, 1);
+      }
+    } else {
+      // 工作台：木台 + 台钳 + 墙上挂着的工具
+      if (b.workbench > 0) {
+        const bx = x + 8, by = y + h - 30;
+        ctx.fillStyle = sil; ctx.fillRect(bx, by, 48, 5);
+        ctx.fillRect(bx + 4, by + 5, 5, 24); ctx.fillRect(bx + 39, by + 5, 5, 24);
+        ctx.fillRect(bx + 8, by + 15, 34, 3);
+        // 台钳
+        ctx.fillRect(bx + 34, by - 7, 9, 7);
+        ctx.fillStyle = edge; ctx.fillRect(bx, by, 48, 1);
+        // 工具挂架
+        ctx.strokeStyle = 'rgba(255,201,126,0.20)'; ctx.lineWidth = 1;
+        for (let i = 0; i < 3; i++) {
+          const tx = bx + 10 + i * 13;
+          ctx.beginPath(); ctx.moveTo(tx, by - 22); ctx.lineTo(tx, by - 10); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(tx - 2, by - 10); ctx.lineTo(tx + 2, by - 10); ctx.stroke();
+        }
+      }
+      // 炉灶：火光 + 汤锅 + 蒸汽（动态）
+      if (b.stove > 0) {
+        const ex = x + w - 30, ey = y + h - 26;
+        ctx.fillStyle = sil; rr(ctx, ex, ey, 20, 20, 2); ctx.fill();
+        const fl = 0.65 + 0.35 * Math.sin(now * 0.015);
+        glow(ctx, ex + 10, ey + 14, 16, [255, 130, 52], 0.42 * fl);
+        ctx.fillStyle = `rgba(255,168,82,${0.65 + 0.25 * fl})`;
+        ctx.beginPath(); ctx.ellipse(ex + 10, ey + 14, 4, 3, 0, 0, 7); ctx.fill();
+        // 锅盖与蒸汽
+        ctx.fillStyle = sil; ctx.fillRect(ex + 2, ey - 5, 16, 5);
+        ctx.strokeStyle = `rgba(240,228,208,${0.22 + 0.10 * fl})`; ctx.lineWidth = 1.3;
+        const t = now * 0.002;
+        for (let i = 0; i < 2; i++) {
+          const sx = ex + 6 + i * 8;
+          ctx.beginPath(); ctx.moveTo(sx, ey - 7);
+          ctx.quadraticCurveTo(sx + Math.sin(t + i) * 4, ey - 18, sx + Math.cos(t + i) * 3, ey - 28);
+          ctx.stroke();
+        }
+      }
+    }
+    // 菜圃：窗台底部一排绿意（两侧窗都能看见）
+    if (b.garden > 0) {
+      const n = [0, 3, 4, 5][b.garden] || 3;
+      const prog = clamp(S.produce.garden / ([0, 180, 150, 120][b.garden] || 180), 0, 1);
+      for (let i = 0; i < n; i++) {
+        const px = x + 12 + i * ((w - 24) / Math.max(1, n - 1));
+        const ph = 4 + prog * 11;
+        ctx.strokeStyle = 'rgba(96,158,84,0.75)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(px, y + h - 3);
+        ctx.quadraticCurveTo(px + Math.sin(now * 0.0015 + i) * 2, y + h - 3 - ph / 2, px, y + h - 3 - ph);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(126,196,114,0.72)';
+        ctx.beginPath(); ctx.ellipse(px - 3, y + h - 3 - ph, 3.2, 1.8, -0.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(px + 3, y + h - 5 - ph, 3.2, 1.8, 0.4, 0, 7); ctx.fill();
+      }
+    }
+    // 吊灯：灯亮时窗顶垂下暖光吊灯
+    if (b.lamp > 0 && lit) {
+      const lx = x + w / 2;
+      ctx.strokeStyle = 'rgba(40,28,20,0.85)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(lx, y + 3); ctx.lineTo(lx, y + 13); ctx.stroke();
+      ctx.fillStyle = 'rgba(38,26,18,0.9)';
+      ctx.beginPath(); ctx.moveTo(lx - 9, y + 13); ctx.lineTo(lx + 9, y + 13);
+      ctx.lineTo(lx + 5, y + 19); ctx.lineTo(lx - 5, y + 19); ctx.closePath(); ctx.fill();
+      glow(ctx, lx, y + 21, 26, [255, 214, 140], 0.45);
+    }
+    ctx.restore();
+  }
+
+  /* ---------------- 写实底图：屋外设施与门窗加固 ---------------- */
+  function drawBackdropFacilities(ctx, now, lit) {
+    const b = S.build;
+    const lv = b.boards;
+    // 门窗加固：随等级在窗/门上叠加木板、钢板、铆钉（底图本身已有基础木板，这里做可见增量）
+    if (lv >= 1) {
+      for (const [wx, wy, ww, wh] of [WIN_L, WIN_R]) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+        if (lv === 1) {
+          // Lv1：额外交叉木条 + 钉子
+          for (let i = 0; i < 3; i++) {
+            ctx.save(); ctx.translate(wx + 22 + i * 34, wy + wh / 2);
+            ctx.rotate(i % 2 ? 0.28 : -0.24);
+            const g = ctx.createLinearGradient(-5, 0, 5, 0);
+            g.addColorStop(0, '#5a3e26'); g.addColorStop(0.5, '#8a6440'); g.addColorStop(1, '#5a3e26');
+            ctx.fillStyle = g; ctx.fillRect(-4.5, -wh / 2 - 6, 9, wh + 12);
+            nail(ctx, 0, -wh / 2 + 4); nail(ctx, 0, wh / 2 - 4);
+            ctx.restore();
+          }
+        } else if (lv === 2) {
+          // Lv2：横向木板 + 铁皮压条
+          ctx.fillStyle = 'rgba(28,20,15,0.42)'; ctx.fillRect(wx, wy, ww, wh);
+          for (let r = 0; r < 3; r++) {
+            const py = wy + 10 + r * 28;
+            const g = ctx.createLinearGradient(0, py, 0, py + 18);
+            g.addColorStop(0, '#6b4c30'); g.addColorStop(0.5, '#926c46'); g.addColorStop(1, '#5a3e26');
+            ctx.fillStyle = g; ctx.fillRect(wx - 2, py, ww + 4, 18);
+            ctx.fillStyle = '#46525c'; ctx.fillRect(wx - 2, py + 16, ww + 4, 2.5);
+            for (let x = wx + 12; x < wx + ww; x += 24) rivet(ctx, x, py + 9);
+          }
+        } else {
+          // Lv3：整块钢板 + 铆钉 + 横撑
+          ctx.fillStyle = 'rgba(16,18,22,0.72)'; ctx.fillRect(wx, wy, ww, wh);
+          const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+          g.addColorStop(0, '#3a4146'); g.addColorStop(0.5, '#4e5457'); g.addColorStop(1, '#2e3438');
+          ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+          // 锈迹与做旧
+          ctx.fillStyle = 'rgba(96,52,30,0.22)';
+          for (let i = 0; i < 8; i++) {
+            const rx = wx + hash(i * 3 + 1) * ww, ry = wy + hash(i * 7 + 2) * wh;
+            ctx.beginPath(); ctx.ellipse(rx, ry, 5 + hash(i * 5) * 9, 3 + hash(i * 9) * 5, 0, 0, 7); ctx.fill();
+          }
+          ctx.strokeStyle = 'rgba(20,24,28,0.5)'; ctx.lineWidth = 1;
+          for (let yy = wy + 14; yy < wy + wh; yy += 18) {
+            ctx.beginPath(); ctx.moveTo(wx, yy); ctx.lineTo(wx + ww, yy); ctx.stroke();
+          }
+          for (let xx = wx + 10; xx < wx + ww; xx += 22) {
+            rivet(ctx, xx, wy + 8); rivet(ctx, xx, wy + wh - 8);
+          }
+          ctx.strokeStyle = '#262c31'; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, ww, wh);
+        }
+        ctx.restore();
+      }
+      // 门加固（门洞 425,300,65,110）
+      if (lv === 1) {
+        ctx.save(); ctx.translate(457, 355); ctx.rotate(-0.22);
+        const g = ctx.createLinearGradient(-5, 0, 5, 0);
+        g.addColorStop(0, '#5a3e26'); g.addColorStop(0.5, '#8a6440'); g.addColorStop(1, '#5a3e26');
+        ctx.fillStyle = g; ctx.fillRect(-4.5, -62, 9, 124);
+        nail(ctx, 0, -52); nail(ctx, 0, 52); ctx.restore();
+      } else if (lv >= 2) {
+        ctx.fillStyle = lv >= 3 ? 'rgba(62,68,72,0.78)' : 'rgba(78,57,36,0.78)';
+        ctx.fillRect(425, 300, 65, 110);
+        ctx.strokeStyle = 'rgba(28,24,20,0.55)'; ctx.lineWidth = 1.2;
+        for (let yy = 318; yy < 405; yy += 22) {
+          ctx.beginPath(); ctx.moveTo(425, yy); ctx.lineTo(490, yy); ctx.stroke();
+        }
+        for (const xx of [434, 458, 482]) for (const yy of [312, 396]) rivet(ctx, xx, yy);
+      }
+    }
+
+    // 发电机：屋外右侧墙根，带机身、散热栅、排气管与运转抖动/烟雾/指示灯
+    if (b.generator > 0) {
+      const gx = 652, gy = 362, on = S.genOn;
+      const shake = on ? Math.sin(now * 0.04) * 0.8 : 0;
+      ctx.save(); ctx.translate(shake, 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath(); ctx.ellipse(gx + 36, gy + 44, 42, 7, 0, 0, 7); ctx.fill();
+      const g = ctx.createLinearGradient(gx, gy, gx, gy + 42);
+      g.addColorStop(0, '#5a635e'); g.addColorStop(0.45, '#3f4743'); g.addColorStop(1, '#2a302d');
+      ctx.fillStyle = g; rr(ctx, gx, gy, 72, 42, 3); ctx.fill();
+      ctx.strokeStyle = '#78817b'; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.strokeStyle = '#232a27'; ctx.lineWidth = 1.4;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(gx + 8, gy + 10 + i * 7); ctx.lineTo(gx + 36, gy + 10 + i * 7); ctx.stroke();
+      }
+      ctx.fillStyle = '#4e5752'; ctx.fillRect(gx + 42, gy + 6, 22, 12);
+      if (on) {
+        glow(ctx, gx + 53, gy + 12, 8, [236, 118, 74], 0.55);
+        ctx.fillStyle = '#ff8a5c';
+        ctx.beginPath(); ctx.arc(gx + 53, gy + 12, 2.6, 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = '#6e4840';
+        ctx.beginPath(); ctx.arc(gx + 53, gy + 12, 2.4, 0, 7); ctx.fill();
+      }
+      // 排气管（通向屋顶方向）
+      ctx.fillStyle = '#6b736e'; ctx.fillRect(gx + 62, gy - 14, 5, 18);
+      for (let i = 0; i < 4; i++) {
+        const py = gy - 16 - i * 10 - ((now * 0.013) % 10);
+        const px = gx + 64 + Math.sin(now * 0.002 + i) * (2 + i * 2);
+        ctx.fillStyle = `rgba(196,196,190,${(on ? 0.26 : 0.08) * (1 - i / 5)})`;
+        ctx.beginPath(); ctx.arc(px, py, 2.5 + i * 1.4, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 警戒陷阱：屋外两侧，带尖刺与警示灯
+    if (b.traps > 0) {
+      for (const tx of [140, 780]) {
+        ctx.strokeStyle = 'rgba(214,128,76,0.55)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(tx, 388); ctx.lineTo(tx + (tx < 400 ? 34 : -34), 405); ctx.stroke();
+        ctx.fillStyle = '#3a322c'; rr(ctx, tx - 5, 378, 10, 13, 1.5); ctx.fill();
+        ctx.fillStyle = '#c86a42';
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(tx - 4 + i * 3, 378); ctx.lineTo(tx - 2.5 + i * 3, 373); ctx.lineTo(tx - 1 + i * 3, 378);
+          ctx.fill();
+        }
+        if (Math.sin(now * 0.005) > 0) glow(ctx, tx, 376, 12, [224, 90, 82], 0.35);
+      }
+    }
+  }
+
   function drawBackdrop(ctx, lit, now, disaster, ruinV) {
     // 背景随进程演进：准备期是完好城市，末段开始渗火，灾变后彻底烧成火海焦土
     // ruin: 准备期 0.06→0.40，灾变后 0.40→1.00
@@ -1459,20 +1693,16 @@
       ctx.fillRect(RX, RY, RW, RH);
     }
 
-    // 设施动态反馈（柔光，与写实底图融合，不画矢量方块）
+    // 透窗可见的屋内设施（随建造等级出现）+ 屋外设施与门窗加固
+    winSilhouette(ctx, WIN_L[0], WIN_L[1], WIN_L[2], WIN_L[3], now, lit, 'left');
+    winSilhouette(ctx, WIN_R[0], WIN_R[1], WIN_R[2], WIN_R[3], now, lit, 'right');
+    drawBackdropFacilities(ctx, now, lit);
+    // 设施柔光反馈（与写实底图融合）
     if (S.build.stove > 0) {
       const f = 0.7 + 0.3 * Math.sin(now * 0.015);
       glow(ctx, 536, 382, 26, [240, 120, 50], 0.22 * f);
     }
     if (S.build.garden > 0 && lit) glow(ctx, 370, 376, 44, [120, 190, 110], 0.09);
-    if (S.build.generator > 0 && S.genOn) {
-      for (let i = 0; i < 4; i++) {
-        const py = 350 - i * 10 - ((now * 0.015) % 10);
-        const px = 715 + Math.sin(now * 0.002 + i) * (2 + i * 2);
-        ctx.fillStyle = `rgba(200,200,195,${0.18 * (1 - i / 5)})`;
-        ctx.beginPath(); ctx.arc(px, py, 2.5 + i * 1.4, 0, 7); ctx.fill();
-      }
-    }
     // 两侧火海呼吸闪烁（随底图淡入才出现）
     if (blend > 0.15) {
       const f = 0.5 + 0.5 * Math.sin(now * 0.003) * Math.sin(now * 0.007 + 1);
