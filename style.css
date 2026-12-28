@@ -195,6 +195,50 @@ body[data-phase="disaster"] .scene-badge {
   white-space: nowrap;
 }
 .scene-view-btn:hover { background: rgba(245,173,82,.28); }
+
+/* ---------- 物资入账弹出动画 ---------- */
+.loot-pop {
+  position: fixed; left: 50%; top: 36%; z-index: 30;
+  transform: translate(-50%, -50%); pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  opacity: 0; visibility: hidden;
+}
+.loot-pop.show { visibility: visible; animation: lootPop 2.9s ease-out forwards; }
+@keyframes lootPop {
+  0%   { opacity: 0; transform: translate(-50%, -38%) scale(.9); }
+  12%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  20%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  78%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(.98); }
+}
+.loot-pop-title {
+  font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--amber);
+  padding: 3px 12px; border-radius: 12px;
+  background: rgba(10,12,18,.92); border: 1px solid rgba(245,173,82,.6);
+  box-shadow: 0 0 18px rgba(245,173,82,.28); white-space: nowrap;
+}
+.loot-pop-list {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  max-width: min(92%, 440px);
+}
+.loot-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 6px;
+  background: rgba(12,15,22,.94); border: 1px solid var(--chip-color, var(--amber));
+  box-shadow: 0 0 14px rgba(0,0,0,.55), inset 0 0 10px rgba(255,255,255,.03);
+  animation: lootChipIn .35s ease-out backwards;
+}
+.loot-chip .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--chip-color, var(--amber));
+  box-shadow: 0 0 8px var(--chip-color, var(--amber));
+}
+.loot-chip .nm { font-size: 12px; font-weight: 700; color: var(--text); }
+.loot-chip .qty { font-size: 13px; font-weight: 800; color: var(--chip-color, var(--amber)); font-family: var(--mono); }
+@keyframes lootChipIn {
+  from { opacity: 0; transform: translateY(8px) scale(.92); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
 .scene-pan-hint { display: none; }
 .scene-frame[data-view="zoom"] .scene-pan-hint {
   display: block;
@@ -528,6 +572,12 @@ body[data-phase="disaster"] .scene-caption {
   .busy-bar-pct { font-size: 13px; }
   .busy-bar-track { height: 9px; }
   .scene-view-btn { font-size: 11px; padding: 5px 10px; }
+  .loot-pop-title { font-size: 14px; padding: 4px 14px; }
+  .loot-pop-list { gap: 7px; max-width: 94%; }
+  .loot-chip { padding: 7px 12px; gap: 7px; }
+  .loot-chip .dot { width: 10px; height: 10px; }
+  .loot-chip .nm { font-size: 14px; }
+  .loot-chip .qty { font-size: 16px; }
   .scene-pan-hint .hint-desktop { display: none; }
   .scene-pan-hint .hint-touch { display: inline; }
   .quickbar { gap: 5px; }

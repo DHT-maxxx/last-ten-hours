@@ -78,7 +78,8 @@
     event()  { tone(523, 0.16, 'triangle', 0.07, 0); tone(659, 0.24, 'triangle', 0.07, 0.15); },
     victory() { [392, 494, 587, 784].forEach((f, i) => tone(f, 1.1, 'sine', 0.08, i * 0.18)); },
     die()    { tone(180, 1.1, 'sawtooth', 0.12, 0, 48); noise(0.6, 0.1, 0.05); },
-    lowMorale() { tone(78, 0.38, 'sine', 0.14, 0, 50); tone(70, 0.42, 'sine', 0.12, 0.45, 44); noise(0.45, 0.05, 0.15); }
+    lowMorale() { tone(78, 0.38, 'sine', 0.14, 0, 50); tone(70, 0.42, 'sine', 0.12, 0.45, 44); noise(0.45, 0.05, 0.15); },
+    loot() { tone(587, 0.12, 'triangle', 0.055, 0); tone(784, 0.18, 'triangle', 0.055, 0.09); }
   };
   function flashScreen(kind) {
     const el = $('alert-flash');
@@ -111,6 +112,28 @@
     toastText = text;
     toastUntil = performance.now() + 2800;
     $('scene-caption').textContent = text;
+  }
+
+  // 物资入账弹出动画：gains 为 [{ item, n }]，按物品色显示彩色徽章
+  let lootTimer = null;
+  function lootPopup(title, gains) {
+    const items = (gains || []).filter(g => g.n > 0 && ITEMS[g.item]);
+    if (!items.length) return;
+    const el = $('loot-pop');
+    if (!el) return;
+    el.innerHTML = `<div class="loot-pop-title">${escapeHTML(title)}</div>
+      <div class="loot-pop-list">${items.map((g, i) => {
+        const it = ITEMS[g.item];
+        return `<span class="loot-chip" style="--chip-color:${it.color};animation-delay:${i * 60}ms">
+          <span class="dot"></span><span class="nm">${escapeHTML(it.name)}</span><span class="qty">+${g.n}</span>
+        </span>`;
+      }).join('')}</div>`;
+    el.classList.remove('show');
+    void el.offsetWidth; // 重置动画
+    el.classList.add('show');
+    SFX.loot();
+    clearTimeout(lootTimer);
+    lootTimer = setTimeout(() => { el.classList.remove('show'); }, 2900);
   }
 
   function capacity() {
@@ -365,6 +388,7 @@
         if (S.inv.water >= 1 && usedCap() - 1 + yieldVeg <= capacity()) {
           S.inv.water -= 1;
           S.inv.veg += yieldVeg;
+          lootPopup('种植箱收获', [{ item: 'veg', n: yieldVeg }]);
           log(`种植箱收获鲜菜 ×${yieldVeg}。`, 'good');
         } else if (S.inv.water < 1) {
           log('种植箱缺水，菜苗停住了。', 'warn');
@@ -377,6 +401,7 @@
         S.produce.purifier = 0;
         if (usedCap() + 3 <= capacity()) {
           S.inv.water += 3;
+          lootPopup('净水器攒水', [{ item: 'water', n: 3 }]);
           log('净水器滴答滴答，攒下饮用水 ×3。', 'good');
         }
       }
@@ -622,7 +647,12 @@
     const ev = EVENT_POOL.find(e => e.id === S.event.currentId);
     const ch = ev && ev.choices[idx];
     if (!ch || (ch.cond && !ch.cond())) return;
+    const before = {};
+    for (const k of MATERIAL_KEYS) before[k] = Math.floor(S.inv[k] || 0);
     const msg = ch.apply();
+    const gains = MATERIAL_KEYS.filter(k => Math.floor(S.inv[k] || 0) > before[k])
+      .map(k => ({ item: k, n: Math.floor(S.inv[k]) - before[k] }));
+    if (gains.length) lootPopup(ev.title, gains);
     log(`【${ev.title}】${msg}`, ch.tone || 'info');
     toast(msg);
     S.event.currentId = null;
@@ -791,6 +821,7 @@
     busyAction(`去${loc.name}搬回 ${ITEMS[item].name}×${n}`, loc.time, () => {
       S.inv[item] += n;
       S.vitals.energy = clamp(S.vitals.energy - 5, 0, 100);
+      lootPopup(`从${loc.name}搬回`, [{ item, n }]);
       log(`从${loc.name}搬回 ${ITEMS[item].name}×${n}，花去 ¥${total}。`, 'good');
     });
   }
@@ -822,6 +853,7 @@
     busyAction(`在${loc.name}扫货：${summary}`, loc.time + 15, () => {
       for (const p of plan) S.inv[p.item] += p.n;
       S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
+      lootPopup(`从${loc.name}扫货搬回`, plan.map(p => ({ item: p.item, n: p.n })));
       log(`从${loc.name}一口气搬回 ${summary}，花去 ¥${total}。`, 'good');
     });
   }
@@ -857,6 +889,7 @@
     busyAction('合成：' + r.name, r.time, () => {
       for (const [k, v] of Object.entries(r.out)) S.inv[k] += v;
       const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
+      lootPopup('工作台合成', Object.entries(r.out).map(([k, v]) => ({ item: k, n: v })));
       log(`在工作台做出 ${out}。`, 'good');
     });
   }
