@@ -2716,19 +2716,25 @@
       c.fillStyle = g; c.fillRect(-5, -dh / 2 - 20, 10, dh + 40);
       nail(c, 0, -dh / 2 + 12); nail(c, 0, dh / 2 - 12); c.restore();
     } else if (lv === 2) {
-      // 全封：钉满做旧横木板 + 锈铁斜撑，板缝仍留细光
-      for (let py = dy + 12; py < dy + dh - 8; py += 44) {
-        const ph = 38;
-        const g = c.createLinearGradient(0, py, 0, py + ph);
-        g.addColorStop(0, '#3f2d1c'); g.addColorStop(0.5, '#59412a'); g.addColorStop(1, '#302115');
-        c.fillStyle = g; c.fillRect(dx - 4, py, dw + 8, ph);
-        woodGrain(c, dx, py, dw, ph, py * 0.4, 0.22);
-        for (let x = dx + 20; x < dx + dw; x += 40) nail(c, x, py + ph / 2);
-        c.fillStyle = 'rgba(14,8,5,0.55)'; c.fillRect(dx - 4, py + ph - 3, dw + 8, 4);
-      }
-      c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(-0.20);
-      ironStrip(c, -6, -dh / 2 - 20, 12, dh + 40, 701);
-      c.restore();
+      // 全封：经典「钉死门」——不铺横板，露出实心木门的竖拼板/横撑/铰链，
+      // 外面钉 X 形交叉粗木撑 + 一道锈铁门闩，一眼可读是封死的门，并向加固档锈铁过渡
+      const drawBrace = (ang, seed) => {
+        c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(ang);
+        const bg = c.createLinearGradient(-11, 0, 11, 0);
+        bg.addColorStop(0, '#2e2014'); bg.addColorStop(0.45, '#4e3823'); bg.addColorStop(1, '#2b1d12');
+        c.fillStyle = bg; c.fillRect(-11, -dh / 2 - 24, 22, dh + 48);
+        c.fillStyle = 'rgba(12,7,4,0.55)'; c.fillRect(9, -dh / 2 - 24, 2, dh + 48);
+        c.strokeStyle = 'rgba(24,14,8,0.4)'; c.lineWidth = 0.8;
+        for (let k = -2; k <= 2; k++) {
+          c.beginPath(); c.moveTo(k * 3, -dh / 2 - 24); c.lineTo(k * 3, dh / 2 + 24); c.stroke();
+        }
+        nail(c, 0, -dh / 2 + 14); nail(c, 0, dh / 2 - 14); c.restore();
+      };
+      drawBrace(-0.24, 701);
+      drawBrace(0.24, 733);
+      // 中部一道锈铁门闩横压两条斜撑，带铆钉
+      ironStrip(c, dx - 4, dy + dh * 0.48, dw + 8, 16, 757);
+      rivetLine(c, dx + 8, dy + dh * 0.48 + 8, dx + dw - 8, dy + dh * 0.48 + 8, 30, 761);
     } else {
       // 加固：错落锈铁板钉满整扇门（长短交错、非整齐方格），横向加厚门闩，门上留一枚黄铜猫眼
       const plates = [
