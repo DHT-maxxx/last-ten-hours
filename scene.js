@@ -1884,6 +1884,79 @@
     }
   }
 
+  // 防弹加固玻璃：本身有厚度、夹胶加固筋与弹痕蛛网裂纹，透过它外面依旧清晰可见
+  // 只画在玻璃区内，不挡视野；灾变后多了弹痕，直观体现「玻璃挨过打但没碎」
+  function drawReinforcedGlass(ctx, gx, gy, gw, gh, seed, hard) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(gx, gy, gw, gh); ctx.clip();
+    // 厚玻璃冷青灰玻璃感（很淡，screen 不糊窗外）
+    ctx.globalCompositeOperation = 'screen';
+    const tg = ctx.createLinearGradient(gx, gy, gx + gw, gy + gh);
+    tg.addColorStop(0, 'rgba(150,190,210,0.09)');
+    tg.addColorStop(0.5, 'rgba(120,150,175,0.03)');
+    tg.addColorStop(1, 'rgba(170,205,225,0.08)');
+    ctx.fillStyle = tg; ctx.fillRect(gx, gy, gw, gh);
+    // 宽斜向反光带 + 细亮反光
+    ctx.fillStyle = 'rgba(220,235,245,0.065)';
+    ctx.beginPath();
+    ctx.moveTo(gx + gw * 0.10, gy); ctx.lineTo(gx + gw * 0.36, gy);
+    ctx.lineTo(gx + gw * 0.16, gy + gh); ctx.lineTo(gx - gw * 0.06, gy + gh);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(235,245,255,0.16)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(gx + gw * 0.68, gy); ctx.lineTo(gx + gw * 0.42, gy + gh); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    // 厚玻璃折射双线（内侧一圈，体现厚度）
+    ctx.strokeStyle = 'rgba(205,228,240,0.16)'; ctx.lineWidth = 1; ctx.strokeRect(gx + 3, gy + 3, gw - 6, gh - 6);
+    ctx.strokeStyle = 'rgba(10,12,14,0.4)'; ctx.lineWidth = 1.4; ctx.strokeRect(gx + 1, gy + 1, gw - 2, gh - 2);
+    // 夹胶加固筋（细十字钢条压在玻璃上，透过格子仍看得清外面）
+    const vx = gx + gw * 0.5, hy = gy + gh * 0.52;
+    const bar = (bx, by, bw, bh) => {
+      ctx.fillStyle = 'rgba(6,4,3,0.45)'; ctx.fillRect(bx + 1.2, by + 1.6, bw, bh);
+      const g = ctx.createLinearGradient(bx, by, bx + (bw > bh ? 0 : bw), by + (bh > bw ? 0 : bh));
+      g.addColorStop(0, '#4c423e'); g.addColorStop(0.5, '#2b2523'); g.addColorStop(1, '#191513');
+      ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = 'rgba(214,154,100,0.30)'; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      if (bw > bh) { ctx.moveTo(bx, by + 0.5); ctx.lineTo(bx + bw, by + 0.5); }
+      else { ctx.moveTo(bx + 0.5, by); ctx.lineTo(bx + 0.5, by + bh); }
+      ctx.stroke();
+    };
+    bar(vx - 1.5, gy, 3, gh);
+    bar(gx, hy - 1.4, gw, 2.8);
+    rivet(ctx, vx, hy);
+    // 弹痕蛛网裂纹（局部、不贯穿；灾变后 2 处，准备期 1 处轻微磕碰）
+    const hits = hard ? 2 : 1;
+    for (let h = 0; h < hits; h++) {
+      const cx = gx + gw * (h === 0 ? 0.24 : 0.76) + (hash(seed + h * 5) - 0.5) * gw * 0.06;
+      const cy = gy + gh * (h === 0 ? 0.30 : 0.68) + (hash(seed + h * 7) - 0.5) * gh * 0.06;
+      const R = (hard ? 18 : 10) + hash(seed + h * 11) * 10;
+      ctx.strokeStyle = hard ? 'rgba(232,242,250,0.30)' : 'rgba(215,228,238,0.14)';
+      ctx.lineWidth = 0.65;
+      // 不规则放射裂纹（长度/角度不等，带折线，避免同心圆靶心感）
+      const spokes = hard ? 7 : 5;
+      for (let k = 0; k < spokes; k++) {
+        const ang = (k / spokes) * Math.PI * 2 + hash(seed + h * 13 + k) * 0.7;
+        const len = R * (0.35 + hash(seed + k * 3 + h) * 0.9);
+        const mx = cx + Math.cos(ang) * len * 0.55 + (hash(seed + k * 9) - 0.5) * 3;
+        const my = cy + Math.sin(ang) * len * 0.55 + (hash(seed + k * 5) - 0.5) * 3;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(mx, my);
+        ctx.lineTo(cx + Math.cos(ang + (hash(seed + k) - 0.5) * 0.3) * len, cy + Math.sin(ang + (hash(seed + k) - 0.5) * 0.3) * len);
+        ctx.stroke();
+      }
+      // 断续的碎裂弧（不画整圈）
+      for (let a = 0; a < 3; a++) {
+        const r = R * (0.3 + hash(seed + h * 17 + a) * 0.55);
+        const a0 = hash(seed + h * 19 + a) * Math.PI * 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + 0.5 + hash(seed + a * 7) * 0.7); ctx.stroke();
+      }
+      if (hard) {
+        ctx.fillStyle = 'rgba(245,250,255,0.5)';
+        ctx.beginPath(); ctx.arc(cx, cy, 1.5, 0, 7); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawBackdropFacilities(ctx, now, lit) {
     const b = S.build;
     const lv = b.boards;
@@ -1930,12 +2003,8 @@
           ctx.fillStyle = 'rgba(255,186,120,0.05)';
           ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw * 0.4, gy); ctx.lineTo(gx, gy + gh * 0.65); ctx.closePath(); ctx.fill();
         } else {
-          // 加固：露出底图原木窗框，沿玻璃四周钉错落、带厚度的锈铁板，中央观察窗通透
-          // 玻璃斜向暖光反光 + 裂纹（很淡，不遮窗外）
-          ctx.fillStyle = 'rgba(255,196,130,0.05)';
-          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw * 0.45, gy); ctx.lineTo(gx, gy + gh * 0.7); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(255,214,160,0.14)'; ctx.lineWidth = 0.8;
-          ctx.beginPath(); ctx.moveTo(gx + gw * 0.62, gy + gh * 0.14); ctx.lineTo(gx + gw * 0.48, gy + gh * 0.4); ctx.lineTo(gx + gw * 0.56, gy + gh * 0.55); ctx.stroke();
+          // 加固：露出底图原木窗框，玻璃本身做防弹加固（夹胶筋+弹痕），四周钉错落铁板
+          drawReinforcedGlass(ctx, gx, gy, gw, gh, wx * 0.5 + 7, S.phase === 'disaster' || S.phase === 'victory');
           // 玻璃边缘一圈深色密封胶条（不做亮金属框）
           ctx.strokeStyle = 'rgba(18,12,9,0.72)'; ctx.lineWidth = 2.2; ctx.strokeRect(gx, gy, gw, gh);
           // 上/下沿：各钉 2 块错落横板，板间留缝，露出木框
