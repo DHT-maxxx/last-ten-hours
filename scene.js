@@ -2405,8 +2405,8 @@
   // 四档写实门底图：敞开(0) / 半封(1) / 全封(2) / 加固(3)，同构图同光影，
   // 只把门扇区域换掉，室内家具与右侧室外带 100% 复用原底图，交叉淡入零漂移
   const CROSS_SRCS = [
-    'assets/cross-base.jpg', 'assets/cross-door-1.jpg',
-    'assets/cross-door-2.jpg', 'assets/cross-door-3.jpg'
+    'assets/cross-base.jpg?v=20261229m', 'assets/cross-door-1.jpg?v=20261229m',
+    'assets/cross-door-2.jpg?v=20261229m', 'assets/cross-door-3.jpg?v=20261229m'
   ];
   const crossImgs = CROSS_SRCS.map(() => new Image());
   let crossReady = false;
