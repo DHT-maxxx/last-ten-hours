@@ -56,8 +56,57 @@
     ctx.beginPath(); ctx.arc(x - 0.4, y - 0.4, 0.9, 0, 7); ctx.fill();
   }
   function rivet(ctx, x, y) {
-    ctx.fillStyle = '#2b323a'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
-    ctx.fillStyle = '#9aa7b4'; ctx.beginPath(); ctx.arc(x - 0.5, y - 0.5, 1.1, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(22,14,10,0.55)'; ctx.beginPath(); ctx.arc(x + 0.4, y + 0.6, 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#3a2e26'; ctx.beginPath(); ctx.arc(x, y, 2.0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a6e54'; ctx.beginPath(); ctx.arc(x - 0.4, y - 0.5, 0.95, 0, 7); ctx.fill();
+  }
+  // 做旧锈铁板：暖调铁色 + 锈斑 + 划痕 + 磨损边，确定性种子（不闪烁），避免冷灰 UI 面板感
+  function rustIron(ctx, x, y, w, h, seed) {
+    const g = ctx.createLinearGradient(x, y, x + w * 0.65, y + h);
+    g.addColorStop(0, '#4b3d33'); g.addColorStop(0.42, '#3b3028');
+    g.addColorStop(0.75, '#2d241e'); g.addColorStop(1, '#211a16');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    const rustCols = [[132,62,30], [96,44,22], [156,80,38], [30,20,14]];
+    for (let i = 0; i < 34; i++) {
+      const rx = x + hash(seed + i * 3.1) * w;
+      const ry = y + hash(seed + i * 5.7) * h;
+      const rr = 4 + hash(seed + i * 7.3) * 17;
+      const col = rustCols[i % rustCols.length];
+      const a = 0.20 + hash(seed + i * 9) * 0.24;
+      const rg = ctx.createRadialGradient(rx, ry, 0, rx, ry, rr);
+      rg.addColorStop(0, rgba(col, a));
+      rg.addColorStop(0.55, rgba(col, a * 0.55));
+      rg.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, rr, rr * (0.45 + hash(seed + i) * 0.5), hash(seed + i * 2) * 3, 0, 7);
+      ctx.fill();
+    }
+    // 细碎锈点与蚀坑
+    for (let i = 0; i < 40; i++) {
+      const px = x + hash(seed + 100 + i * 2.7) * w;
+      const py = y + hash(seed + 100 + i * 6.3) * h;
+      ctx.fillStyle = i % 3 ? 'rgba(28,16,10,0.34)' : 'rgba(150,74,34,0.3)';
+      ctx.beginPath(); ctx.arc(px, py, 0.5 + hash(seed + i * 4) * 1.2, 0, 7); ctx.fill();
+    }
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 18; i++) {
+      const sx = x + hash(seed + 40 + i * 2.3) * w;
+      const sy = y + hash(seed + 40 + i * 4.9) * h;
+      const len = 9 + hash(seed + 60 + i) * 32;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(190,148,104,0.14)' : 'rgba(14,10,8,0.3)';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + len, sy + (hash(seed + i * 11) - 0.5) * 5); ctx.stroke();
+    }
+  }
+  // 不规则铆钉排布（位置/间距带抖动，去除机械等距感）
+  function rivetLine(ctx, x0, y0, x1, y1, step, seed) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    const n = Math.max(2, Math.floor(len / step));
+    for (let i = 0; i <= n; i++) {
+      const t = (i + (hash(seed + i * 3) - 0.5) * 0.22) / n;
+      const jx = (hash(seed + i * 7) - 0.5) * 2.4, jy = (hash(seed + i * 11) - 0.5) * 2.4;
+      rivet(ctx, x0 + dx * t + jx, y0 + dy * t + jy);
+    }
   }
   function woodGrain(ctx, x, y, w, h, seed, alpha) {
     ctx.save();
@@ -1823,66 +1872,66 @@
             ctx.fillStyle = 'rgba(30,20,12,0.4)'; ctx.fillRect(wx - 3, py + ph - 3, ww + 6, 3);
           }
         } else if (lv === 2) {
-          // 全封：四边铁皮压条 + 稀疏铁栅护窗，玻璃依旧通透，火海尸群一览无余
+          // 全封：做旧锈铁皮压条 + 稀疏铁栅护窗，玻璃依旧通透，火海尸群一览无余
           const bar = 10;
-          const edge = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-          edge.addColorStop(0, '#4a555e'); edge.addColorStop(0.5, '#67727a'); edge.addColorStop(1, '#38424a');
-          ctx.fillStyle = edge;
-          ctx.fillRect(wx - 3, wy, ww + 6, bar);
-          ctx.fillRect(wx - 3, wy + wh - bar, ww + 6, bar);
-          ctx.fillRect(wx - 3, wy, bar, wh);
-          ctx.fillRect(wx + ww - bar + 3, wy, bar, wh);
-          // 稀疏铁栅（4 竖 2 横，不挡视线）
-          ctx.strokeStyle = '#2b333a'; ctx.lineWidth = 3;
+          rustIron(ctx, wx - 3, wy, ww + 6, bar, wx * 0.3 + 11);
+          rustIron(ctx, wx - 3, wy + wh - bar, ww + 6, bar, wx * 0.3 + 29);
+          rustIron(ctx, wx - 3, wy, bar, wh, wx * 0.3 + 47);
+          rustIron(ctx, wx + ww - bar + 3, wy, bar, wh, wx * 0.3 + 61);
+          // 稀疏铁栅（暗锈铁，带一点火光暖边，不挡视线）
           for (let i = 1; i <= 4; i++) {
             const xx = gx + (gw / 5) * i;
+            ctx.strokeStyle = '#1c1613'; ctx.lineWidth = 3.2;
             ctx.beginPath(); ctx.moveTo(xx, wy + bar); ctx.lineTo(xx, wy + wh - bar); ctx.stroke();
+            ctx.strokeStyle = 'rgba(190,116,64,0.18)'; ctx.lineWidth = 0.8;
+            ctx.beginPath(); ctx.moveTo(xx - 1, wy + bar); ctx.lineTo(xx - 1, wy + wh - bar); ctx.stroke();
           }
-          ctx.lineWidth = 2.4;
           for (let i = 1; i <= 2; i++) {
             const yy = gy + (gh / 3) * i;
+            ctx.strokeStyle = '#1c1613'; ctx.lineWidth = 2.6;
             ctx.beginPath(); ctx.moveTo(wx + bar, yy); ctx.lineTo(wx + ww - bar, yy); ctx.stroke();
           }
-          for (let x = wx + 14; x < wx + ww; x += 30) { rivet(ctx, x, wy + bar / 2); rivet(ctx, x, wy + wh - bar / 2); }
-          for (let y = wy + 24; y < wy + wh - 10; y += 34) { rivet(ctx, wx + bar / 2, y); rivet(ctx, wx + ww - bar / 2, y); }
-          // 玻璃斜向冷光反光（很淡，不遮窗外）
-          ctx.fillStyle = 'rgba(190,220,245,0.05)';
+          rivetLine(ctx, wx + 12, wy + bar / 2, wx + ww - 12, wy + bar / 2, 34, wx + 3);
+          rivetLine(ctx, wx + 12, wy + wh - bar / 2, wx + ww - 12, wy + wh - bar / 2, 34, wx + 9);
+          rivetLine(ctx, wx + bar / 2, wy + 20, wx + bar / 2, wy + wh - 20, 36, wx + 17);
+          rivetLine(ctx, wx + ww - bar / 2, wy + 20, wx + ww - bar / 2, wy + wh - 20, 36, wx + 25);
+          // 玻璃斜向暖光反光（很淡，不遮窗外）
+          ctx.fillStyle = 'rgba(255,186,120,0.05)';
           ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw * 0.4, gy); ctx.lineTo(gx, gy + gh * 0.65); ctx.closePath(); ctx.fill();
         } else {
-          // 加固：四周铆钉钢板包边 + 中央大块防弹玻璃观察窗（外面始终清晰留在画里）
-          const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-          g.addColorStop(0, '#3a4146'); g.addColorStop(0.5, '#4e5457'); g.addColorStop(1, '#2e3438');
-          ctx.fillStyle = g;
-          ctx.fillRect(wx - 3, wy, ww + 6, gy - wy);
-          ctx.fillRect(wx - 3, gy + gh, ww + 6, wy + wh - (gy + gh));
-          ctx.fillRect(wx - 3, wy, gx - wx + 3, wh);
-          ctx.fillRect(gx + gw, wy, wx + ww - (gx + gw) + 3, wh);
+          // 加固：做旧锈铁板包边 + 中央防弹玻璃观察窗（外面始终清晰留在画里）
           ctx.save();
           ctx.beginPath();
-          ctx.rect(wx - 3, wy, ww + 6, gy - wy);
-          ctx.rect(wx - 3, gy + gh, ww + 6, wy + wh - (gy + gh));
-          ctx.rect(wx - 3, wy, gx - wx + 3, wh);
-          ctx.rect(gx + gw, wy, wx + ww - (gx + gw) + 3, wh);
-          ctx.clip();
-          ctx.fillStyle = 'rgba(96,52,30,0.24)';
-          for (let i = 0; i < 14; i++) {
-            const rx = wx + hash(i * 3 + 1) * ww, ry = wy + hash(i * 7 + 2) * wh;
-            ctx.beginPath(); ctx.ellipse(rx, ry, 5 + hash(i * 5) * 9, 3 + hash(i * 9) * 5, 0, 0, 7); ctx.fill();
+          ctx.rect(wx - 3, wy, ww + 6, wh);
+          ctx.rect(gx, gy, gw, gh);
+          ctx.clip('evenodd');
+          rustIron(ctx, wx - 3, wy, ww + 6, wh, wx * 0.5 + 7);
+          // 焊缝 / 拼接暗线（不规则，非机械格栅）
+          ctx.strokeStyle = 'rgba(16,10,8,0.4)'; ctx.lineWidth = 1.1;
+          for (let i = 0; i < 3; i++) {
+            const sy = wy + 26 + hash(wx + i * 5) * (wh - 50);
+            ctx.beginPath(); ctx.moveTo(wx, sy); ctx.lineTo(wx + ww, sy + (hash(wx + i * 9) - 0.5) * 6); ctx.stroke();
           }
-          ctx.strokeStyle = 'rgba(20,24,28,0.45)'; ctx.lineWidth = 1;
-          for (let yy = wy + 28; yy < wy + wh; yy += 34) {
-            ctx.beginPath(); ctx.moveTo(wx, yy); ctx.lineTo(wx + ww, yy); ctx.stroke();
-          }
+          // 窗外火海映在铁皮内缘的暖橙反光
+          ctx.globalCompositeOperation = 'screen';
+          glow(ctx, gx, gy + gh / 2, 46, [235, 110, 48], 0.16);
+          glow(ctx, gx + gw, gy + gh / 2, 46, [235, 110, 48], 0.16);
+          glow(ctx, gx + gw / 2, gy, 60, [235, 110, 48], 0.14);
+          glow(ctx, gx + gw / 2, gy + gh, 60, [235, 110, 48], 0.14);
           ctx.restore();
-          ctx.strokeStyle = '#262c31'; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, ww, wh);
-          for (let xx = wx + 14; xx < wx + ww; xx += 30) { rivet(ctx, xx, wy + 9); rivet(ctx, xx, wy + wh - 9); }
-          for (let yy = wy + 22; yy < wy + wh - 10; yy += 34) { rivet(ctx, wx + 9, yy); rivet(ctx, wx + ww - 9, yy); }
-          // 防弹玻璃：淡冷光反光 + 黄铜压边 + 四角铆钉
-          ctx.fillStyle = 'rgba(190,220,245,0.06)';
+          // 外缘磨损暗角，去掉生硬整圈黑框
+          ctx.strokeStyle = 'rgba(14,10,8,0.5)'; ctx.lineWidth = 2; ctx.strokeRect(wx, wy, ww, wh);
+          rivetLine(ctx, wx + 12, wy + 9, wx + ww - 12, wy + 9, 36, wx + 31);
+          rivetLine(ctx, wx + 12, wy + wh - 9, wx + ww - 12, wy + wh - 9, 36, wx + 43);
+          rivetLine(ctx, wx + 9, wy + 22, wx + 9, wy + wh - 22, 38, wx + 53);
+          rivetLine(ctx, wx + ww - 9, wy + 22, wx + ww - 9, wy + wh - 22, 38, wx + 67);
+          // 防弹玻璃：淡暖光反光 + 做旧暗铜压边 + 四角铆钉
+          ctx.fillStyle = 'rgba(255,196,130,0.05)';
           ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw * 0.45, gy); ctx.lineTo(gx, gy + gh * 0.7); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(220,235,250,0.18)'; ctx.lineWidth = 0.9;
+          ctx.strokeStyle = 'rgba(255,214,160,0.16)'; ctx.lineWidth = 0.9;
           ctx.beginPath(); ctx.moveTo(gx + gw * 0.62, gy + gh * 0.14); ctx.lineTo(gx + gw * 0.48, gy + gh * 0.4); ctx.lineTo(gx + gw * 0.56, gy + gh * 0.55); ctx.stroke();
-          ctx.strokeStyle = '#8a6a3c'; ctx.lineWidth = 2; ctx.strokeRect(gx, gy, gw, gh);
+          ctx.strokeStyle = '#5c462b'; ctx.lineWidth = 2.4; ctx.strokeRect(gx, gy, gw, gh);
+          ctx.strokeStyle = 'rgba(178,136,78,0.5)'; ctx.lineWidth = 0.8; ctx.strokeRect(gx + 1, gy + 1, gw - 2, gh - 2);
           rivet(ctx, gx, gy); rivet(ctx, gx + gw, gy); rivet(ctx, gx, gy + gh); rivet(ctx, gx + gw, gy + gh);
         }
         ctx.restore();
@@ -1903,19 +1952,20 @@
         for (let yy = dy + 18; yy < dy + dh - 10; yy += 22) {
           ctx.beginPath(); ctx.moveTo(dx, yy); ctx.lineTo(dx + dw, yy); ctx.stroke();
         }
-        ctx.fillStyle = '#46525c';
+        ctx.fillStyle = '#463a30';
         for (let yy = dy + 24; yy < dy + dh - 12; yy += 44) ctx.fillRect(dx, yy, dw, 3);
         for (const xx of [dx + 9, dx + dw / 2, dx + dw - 9]) for (const yy of [dy + 12, dy + dh - 12]) rivet(ctx, xx, yy);
       } else if (lv >= 3) {
-        // 加固门：整块钢板 + 一枚可点击的黄铜窥孔（猫眼）
-        const g = ctx.createLinearGradient(dx, dy, dx + dw, dy + dh);
-        g.addColorStop(0, '#3c4247'); g.addColorStop(0.5, '#4d545a'); g.addColorStop(1, '#2b3136');
-        ctx.fillStyle = g; ctx.fillRect(dx, dy, dw, dh);
-        ctx.strokeStyle = 'rgba(20,24,28,0.5)'; ctx.lineWidth = 1.2;
-        for (let yy = dy + 26; yy < dy + dh - 12; yy += 36) {
-          ctx.beginPath(); ctx.moveTo(dx, yy); ctx.lineTo(dx + dw, yy); ctx.stroke();
+        // 加固门：整块做旧锈铁板 + 一枚可点击的黄铜窥孔（猫眼）
+        rustIron(ctx, dx, dy, dw, dh, 913);
+        ctx.strokeStyle = 'rgba(16,10,8,0.42)'; ctx.lineWidth = 1.1;
+        for (let i = 0; i < 3; i++) {
+          const yy = dy + 32 + hash(913 + i * 5) * (dh - 70);
+          ctx.beginPath(); ctx.moveTo(dx, yy); ctx.lineTo(dx + dw, yy + (hash(913 + i * 9) - 0.5) * 5); ctx.stroke();
         }
-        for (const xx of [dx + 10, dx + dw - 10]) for (const yy of [dy + 12, dy + dh - 12]) rivet(ctx, xx, yy);
+        ctx.strokeStyle = 'rgba(14,10,8,0.5)'; ctx.lineWidth = 2; ctx.strokeRect(dx, dy, dw, dh);
+        rivetLine(ctx, dx + 10, dy + 12, dx + 10, dy + dh - 12, 40, 921);
+        rivetLine(ctx, dx + dw - 10, dy + 12, dx + dw - 10, dy + dh - 12, 40, 933);
         // 猫眼：黄铜外圈 + 深色镜片 + 微弱反光，呼吸提示可点
         const [px, py] = PEEK_CENTER;
         const pulse = 0.55 + 0.45 * Math.sin(now * 0.004);
