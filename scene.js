@@ -1952,9 +1952,10 @@
       ctx.globalCompositeOperation = 'screen';
       const sky = ctx.createLinearGradient(0, wy, 0, wy + wh);
       if (disaster) {
-        sky.addColorStop(0, `rgba(150,44,34,${0.12 + 0.10 * fire})`);
-        sky.addColorStop(0.55, `rgba(224,96,44,${0.10 + 0.12 * fire * flick})`);
-        sky.addColorStop(1, `rgba(120,36,24,${0.06 + 0.08 * fire})`);
+        // 灾变：整片天空被火海烧红，越靠近地平线越亮
+        sky.addColorStop(0, `rgba(178,44,32,${0.20 + 0.14 * fire})`);
+        sky.addColorStop(0.45, `rgba(242,104,42,${0.18 + 0.22 * fire * flick})`);
+        sky.addColorStop(1, `rgba(255,150,58,${0.16 + 0.24 * fire * flick})`);
       } else {
         sky.addColorStop(0, 'rgba(255,190,120,0.13)');
         sky.addColorStop(0.6, 'rgba(255,150,86,0.08)');
@@ -1962,17 +1963,44 @@
       }
       ctx.fillStyle = sky; ctx.fillRect(wx, wy, ww, wh);
       // 楼群零星灯火 / 远处火点闪烁
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 18; i++) {
         const lx = wx + 8 + hash(i * 3.1 + wx) * (ww - 16);
-        const ly = wy + wh * (0.45 + hash(i * 7.7 + wx) * 0.45);
+        const ly = wy + wh * (0.42 + hash(i * 7.7 + wx) * 0.48);
         const pulse = 0.55 + 0.45 * Math.sin(now * 0.002 + i * 2.1);
-        const col = disaster ? [255, 138, 62] : [255, 198, 120];
-        ctx.fillStyle = rgba(col, (0.22 + 0.35 * pulse) * (disaster ? 1 : 0.65));
-        ctx.fillRect(lx, ly, disaster ? 2.2 : 1.6, disaster ? 2.6 : 1.6);
+        const col = disaster ? [255, 146, 62] : [255, 198, 120];
+        ctx.fillStyle = rgba(col, (0.28 + 0.42 * pulse) * (disaster ? 1 : 0.65));
+        ctx.fillRect(lx, ly, disaster ? 2.6 : 1.6, disaster ? 3 : 1.6);
       }
+      // 灾变：舔舐上升的火舌与跳动火柱（沿窗下缘烧起，让火海真正动起来）
+      if (disaster && fire > 0.05) {
+        for (let i = 0; i < 10; i++) {
+          const fx = wx + 10 + hash(i * 4.1 + wi * 7) * (ww - 20);
+          const fh = (20 + hash(i * 8.3 + wi) * 38) * (0.7 + 0.55 * flick) * fire;
+          const fy = wy + wh - 4;
+          const fg = ctx.createLinearGradient(fx, fy, fx, fy - fh);
+          fg.addColorStop(0, `rgba(255,210,110,${0.62 * fire})`);
+          fg.addColorStop(0.45, `rgba(255,116,42,${0.46 * fire})`);
+          fg.addColorStop(1, 'rgba(180,40,20,0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(fx - 6, fy);
+          ctx.quadraticCurveTo(fx - 3 + Math.sin(now * 0.006 + i) * 3, fy - fh * 0.55, fx + Math.sin(now * 0.008 + i) * 4, fy - fh);
+          ctx.quadraticCurveTo(fx + 3 + Math.sin(now * 0.006 + i) * 3, fy - fh * 0.55, fx + 6, fy);
+          ctx.closePath(); ctx.fill();
+        }
+        // 上升的火星余烬
+        for (let i = 0; i < 24; i++) {
+          const t = ((now * (0.00012 + hash(i * 2.7) * 0.00016) + hash(i * 6.1)) % 1);
+          const ex = wx + 8 + hash(i * 3.9 + wi) * (ww - 16) + Math.sin(now * 0.002 + i) * 5;
+          const ey = wy + wh - t * wh * 0.92;
+          ctx.fillStyle = `rgba(255,${170 + Math.floor(hash(i) * 60)},80,${(1 - t) * 0.75 * fire})`;
+          ctx.beginPath(); ctx.arc(ex, ey, 0.6 + hash(i * 5) * 1.2, 0, 7); ctx.fill();
+        }
+      }
+      // 血月红晕（灾变期更大更红更亮，随火光呼吸）
       const mx = wx + ww * (wi === 0 ? 0.24 : 0.42);
       const my = wy + wh * 0.24;
-      glow(ctx, mx, my, 64, disaster ? [230, 70, 52] : [255, 186, 114], disaster ? 0.10 * flick : 0.06);
+      glow(ctx, mx, my, disaster ? 96 : 64, disaster ? [238, 56, 40] : [255, 186, 114], disaster ? 0.24 * flick : 0.06);
       ctx.restore();
     });
   }
@@ -2040,14 +2068,14 @@
       glow(ctx, 718, 356, 28, [240, 120, 50], 0.26 * f);
     }
     if (S.build.garden > 0 && lit) glow(ctx, 209, 396, 46, [120, 190, 110], 0.09);
-    // 窗外火海呼吸闪烁（透过两扇窗，随底图淡入才出现）
+    // 窗外火海呼吸闪烁（透过两扇窗，随底图淡入才出现；火光映到窗框上）
     if (blend > 0.15) {
       const f = 0.5 + 0.5 * Math.sin(now * 0.003) * Math.sin(now * 0.007 + 1);
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       for (const [wx, wy, ww, wh] of [WIN_L, WIN_R]) {
         ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
-        glow(ctx, wx + ww / 2, wy + wh * 0.7, 120, [230, 90, 40], (0.08 + 0.10 * f) * blend);
+        glow(ctx, wx + ww / 2, wy + wh * 0.7, 130, [235, 96, 42], (0.12 + 0.15 * f) * blend);
         ctx.restore();
       }
       ctx.restore();
@@ -2062,8 +2090,8 @@
     const fire = disaster ? 0.5 + 0.5 * smooth(clamp((ruinV - 0.40) / 0.32, 0, 1)) : 0;
     const press = clamp((pressure || 0) / 100, 0, 1);
     const wins = [
-      { win: WIN_L, ground: WIN_L[1] + WIN_L[3] - 24, span: WIN_L[2] },
-      { win: WIN_R, ground: WIN_R[1] + WIN_R[3] - 20, span: WIN_R[2] }
+      { win: WIN_L, ground: WIN_L[1] + WIN_L[3] - 16, span: WIN_L[2] },
+      { win: WIN_R, ground: WIN_R[1] + WIN_R[3] - 14, span: WIN_R[2] }
     ];
     for (let i = 0; i < zedCount; i++) {
       const z = zeds[i];
@@ -2071,39 +2099,82 @@
       const w = wins[i % 2];
       const [wx, wy, ww, wh] = w.win;
       const depth = z.depth || 1;
-      const ds = (0.42 + depth * 0.13) * (z.size || 1);
+      const ds = (0.72 + depth * 0.22) * (z.size || 1);
       const drift = Math.sin(now * 0.0006 * z.speed + z.phase) * (8 + depth * 3);
       // 沿窗宽分布，随尸压逐渐向窗中央/近处挤
       const frac = hash(i * 1.7 + 0.3);
       const baseX = wx + 12 + frac * (ww - 24) + drift;
       const zx = clamp(baseX, wx + 8, wx + ww - 8);
-      const zy = w.ground - (3 - depth) * 6 + press * 6;
-      const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 2.4;
-      const alpha = (disaster ? 0.62 : 0.24) * (0.6 + depth * 0.12);
-      const body = mix([18, 16, 18], [30, 26, 26], 0.3);
+      const zy = w.ground - (3 - depth) * 5 + press * 5;
+      const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 2.6;
+      const alpha = (disaster ? 0.88 : 0.30) * (0.65 + depth * 0.1);
+      const body = mix([20, 16, 18], [34, 26, 26], 0.35);
 
       ctx.save();
       ctx.beginPath(); ctx.rect(wx + 2, wy + 2, ww - 4, wh - 4); ctx.clip();
-      ctx.globalAlpha = clamp(alpha * (disaster ? 1 : 0.5), 0, 0.9);
-      // 逆光火海轮廓
-      if (fire > 0.1) {
-        ctx.strokeStyle = `rgba(255,128,62,${0.25 + 0.3 * fire})`;
-        ctx.lineWidth = 1.2 * ds;
-      }
-      // 躯干与头
+      ctx.globalAlpha = clamp(alpha * (disaster ? 1 : 0.5), 0, 0.95);
       ctx.fillStyle = body;
-      ctx.beginPath(); ctx.ellipse(zx + sway * 0.3, zy - 8 * ds, 4.2 * ds, 10 * ds, 0.12, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 19 * ds, 3.9 * ds, 0, 7); ctx.fill();
+      // 躯干（略前倾，朝窗）与头
+      ctx.beginPath(); ctx.ellipse(zx + sway * 0.3, zy - 10 * ds, 5 * ds, 12 * ds, 0.14, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 23 * ds, 4.6 * ds, 0, 7); ctx.fill();
+      // 前伸的双臂（丧尸典型姿态，随步态晃动）
+      ctx.strokeStyle = body; ctx.lineWidth = 2.2 * ds; ctx.lineCap = 'round';
+      const reach = Math.sin(now * 0.003 * z.speed + z.phase) * 1.5 * ds;
+      ctx.beginPath(); ctx.moveTo(zx - 3 * ds, zy - 16 * ds); ctx.lineTo(zx - 7 * ds, zy - 11 * ds - reach); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(zx + 3 * ds, zy - 16 * ds); ctx.lineTo(zx + 7 * ds, zy - 11 * ds + reach); ctx.stroke();
       // 双腿
-      const step = Math.sin(now * 0.004 * z.speed + z.phase) * 2.2 * ds;
-      ctx.strokeStyle = body; ctx.lineWidth = 2.4 * ds; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(zx - 1, zy); ctx.lineTo(zx - 2 + step, zy + 8 * ds); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(zx + 1, zy); ctx.lineTo(zx + 2 - step, zy + 8 * ds); ctx.stroke();
+      const step = Math.sin(now * 0.004 * z.speed + z.phase) * 2.6 * ds;
+      ctx.lineWidth = 2.6 * ds;
+      ctx.beginPath(); ctx.moveTo(zx - 1, zy); ctx.lineTo(zx - 2 + step, zy + 9 * ds); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(zx + 1, zy); ctx.lineTo(zx + 2 - step, zy + 9 * ds); ctx.stroke();
+      // 火光逆光勾边（让尸群在火海前轮廓分明）
       if (fire > 0.1) {
-        ctx.strokeStyle = `rgba(255,140,70,${0.2 + 0.25 * fire})`; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 19 * ds, 3.9 * ds, Math.PI * 0.8, Math.PI * 1.9); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,142,68,${0.35 + 0.35 * fire})`; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 23 * ds, 4.6 * ds, Math.PI * 0.75, Math.PI * 1.95); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(zx + sway * 0.3, zy - 10 * ds, 5 * ds, 12 * ds, 0.14, Math.PI * 0.9, Math.PI * 1.6); ctx.stroke();
       }
       ctx.restore();
+    }
+
+    // 贴窗近景尸：尸压升高时，个别丧尸贴近玻璃，脸与拍窗手掌压在窗上，压迫感直扑眼前
+    if (disaster && fire > 0.2 && press > 0.12) {
+      const nearN = Math.min(3, 1 + Math.floor(press * 2.6));
+      for (let k = 0; k < nearN; k++) {
+        const [wx, wy, ww, wh] = [WIN_L, WIN_R][k % 2];
+        const cx = wx + ww * (0.24 + hash(k * 4.7 + 1) * 0.52);
+        const cy = wy + wh * (0.50 + hash(k * 3.1 + 2) * 0.16);
+        const pulse = 0.94 + 0.06 * Math.sin(now * 0.002 + k);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(wx + 2, wy + 2, ww - 4, wh - 4); ctx.clip();
+        ctx.globalAlpha = clamp((0.26 + 0.42 * press) * fire, 0, 0.76);
+        // 贴窗的肩背（宽扁压在玻璃下缘）+ 脖颈 + 压平的脸
+        ctx.fillStyle = '#140f12';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 30, 30 * pulse, 17 * pulse, 0, 0, 7); ctx.fill();
+        ctx.fillRect(cx - 4, cy + 7, 8, 10);
+        ctx.beginPath(); ctx.ellipse(cx, cy - 3, 10.5 * pulse, 13 * pulse, 0.06, 0, 7); ctx.fill();
+        // 凹陷眼窝与暗红反光 + 张开的嘴（火光映出的丧尸脸）
+        ctx.fillStyle = 'rgba(8,5,6,0.85)';
+        ctx.beginPath(); ctx.ellipse(cx - 4, cy - 5, 2.6, 3.2, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx + 4, cy - 5, 2.6, 3.2, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(255,86,62,${0.5 + 0.3 * fire})`;
+        ctx.beginPath(); ctx.arc(cx - 4, cy - 5, 0.9, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 4, cy - 5, 0.9, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(6,3,4,0.9)';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 5, 3.2, 4.4, 0, 0, 7); ctx.fill();
+        // 拍窗手掌与张开五指（火光描边，缓慢拍打玻璃）
+        const hx = cx + (k % 2 ? -24 : 24), hy = cy + 10;
+        const smack = Math.sin(now * 0.004 + k) * 1.5;
+        ctx.strokeStyle = `rgba(255,132,68,${0.40 + 0.30 * fire})`;
+        ctx.lineWidth = 1.5;
+        ctx.fillStyle = 'rgba(24,16,18,0.92)';
+        ctx.beginPath(); ctx.ellipse(hx, hy + smack, 5.5, 7, 0, 0, 7); ctx.fill(); ctx.stroke();
+        for (let f = -2; f <= 2; f++) {
+          ctx.beginPath(); ctx.moveTo(hx + f * 2.2, hy - 4 + smack);
+          ctx.lineTo(hx + f * 3.4, hy - 14 - Math.abs(f) * 0.5 + smack);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
