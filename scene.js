@@ -2410,10 +2410,10 @@
   crossImg.src = CROSS_SRC;
 
   // 右侧室外带（断墙外侧）多边形，雨/火/尸/闪电严格裁在此，屋内绝不下雨
-  const CROSS_OUT = [[598, 0], [900, 0], [900, 460], [668, 460], [646, 402], [618, 336], [604, 268], [600, 188], [598, 96]];
-  // 中间剖面门（横木栅栏 + 断墙门框），封堵四档只作用在这里
-  const CROSS_DOOR = [470, 0, 128, 392];
-  const CROSS_PEEK = [534, 208]; // 加固级门上猫眼中心（可点击窥视）
+  const CROSS_OUT = [[622, 0], [900, 0], [900, 460], [648, 460], [640, 402], [630, 336], [624, 268], [622, 188], [622, 96]];
+  // 中间剖面门（门洞 + 向外敞开的木门板 + 断墙门框），封堵四档只作用在这里
+  const CROSS_DOOR = [456, 28, 168, 428];
+  const CROSS_PEEK = [514, 231]; // 加固级门上猫眼中心（可点击窥视）
 
   function crossOutdoorPath(c) {
     c.beginPath(); c.moveTo(CROSS_OUT[0][0], CROSS_OUT[0][1]);
@@ -2452,10 +2452,10 @@
       sky.addColorStop(0, `rgba(18,26,38,${0.14 + 0.24 * k})`);
       sky.addColorStop(1, `rgba(24,28,34,${0.10 + 0.16 * k})`);
     }
-    c.fillStyle = sky; c.fillRect(595, 0, 305, 340);
+    c.fillStyle = sky; c.fillRect(620, 0, 280, 340);
 
     // 血月 / 阴月：随时间变大变亮
-    const mx = 842, my = 78 + (1 - k) * 14, mr = 20 + 16 * k;
+    const mx = 818, my = 74 + (1 - k) * 14, mr = 20 + 16 * k;
     const mCol = disaster ? [232, 78, 54] : [196, 204, 214];
     glow(c, mx, my, mr * (disaster ? 3.6 : 1.8), mCol, disaster ? 0.18 + 0.30 * k : 0.06 + 0.05 * k);
     c.fillStyle = disaster ? `rgba(${Math.round(188 + 46 * k)},${Math.round(64 + 22 * k)},52,${0.55 + 0.35 * k})`
@@ -2469,11 +2469,11 @@
       hg.addColorStop(0, `rgba(220,72,34,${0.06 * fire})`);
       hg.addColorStop(0.7, `rgba(240,104,42,${(0.18 + 0.22 * k) * fire * flick})`);
       hg.addColorStop(1, `rgba(180,52,26,${0.10 * fire})`);
-      c.fillStyle = hg; c.fillRect(598, 180, 302, 200);
+      c.fillStyle = hg; c.fillRect(620, 180, 280, 200);
       // 火光：柔和的椭圆晕染火团与上升火柱，无硬边三角，随 k 增多变亮
       const tongues = Math.round(4 + 12 * k);
       for (let i = 0; i < tongues; i++) {
-        const fx = 615 + hash(i * 3.7 + 2) * 280;
+        const fx = 632 + hash(i * 3.7 + 2) * 258;
         const fy = 258 + hash(i * 5.1) * 70;
         const fh = (20 + hash(i * 7.3) * 34) * (0.55 + 0.65 * k) * (0.82 + 0.18 * Math.sin(now * 0.006 + i));
         const fw = (9 + hash(i * 2.9) * 10) * (0.7 + 0.5 * k);
@@ -2492,7 +2492,7 @@
       // 上升火星余烬
       const embers = Math.round(8 + 30 * k);
       for (let i = 0; i < embers; i++) {
-        const ex = 612 + hash(i * 4.3) * 284;
+        const ex = 628 + hash(i * 4.3) * 262;
         const ey = ((now * (0.022 + hash(i) * 0.03) + hash(i * 7.1) * 420) % 420);
         const a = (1 - ey / 420) * (0.35 + 0.4 * flick);
         c.fillStyle = `rgba(255,${145 + Math.round(hash(i * 3) * 65)},72,${a})`;
@@ -2504,7 +2504,7 @@
     // 浓烟：随 k 加厚，压在天空上
     if (k > 0.15) {
       for (let i = 0; i < 5; i++) {
-        const sx = 640 + hash(i * 9.1) * 240 + Math.sin(now * 0.0004 + i) * 12;
+        const sx = 652 + hash(i * 9.1) * 230 + Math.sin(now * 0.0004 + i) * 12;
         const sy = 150 + hash(i * 6.3) * 90 - ((now * 0.006 + hash(i * 4) * 200) % 180);
         glow(c, sx, sy, 55 + 45 * k, [36, 26, 24], 0.10 + 0.14 * k);
       }
@@ -2523,9 +2523,9 @@
       const z = zeds[i]; if (!z) continue;
       const depth = z.depth || 0;                // 0 远 .. 3 近
       const frac = hash(i * 2.3 + 0.7);
-      const bx = 622 + frac * 268;
+      const bx = 636 + frac * 252;
       const drift = Math.sin(now * 0.0005 * z.speed + z.phase) * (7 + depth * 3);
-      const x = clamp(bx + drift, 616, 894);
+      const x = clamp(bx + drift, 630, 894);
       const y = 300 + depth * 34 + hash(i * 4.1) * 20 + press * 8;
       const s = (0.55 + depth * 0.22) * (z.size || 1);
       const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 2.4 * s;
@@ -2551,11 +2551,11 @@
         c.beginPath(); c.arc(x + sway * 0.5, y - 24 * s, 4.3 * s, Math.PI * 1.15, Math.PI * 1.75); c.stroke();
       }
     }
-    // 高压尸群：贴着栅栏/断墙拍板的近景尸脸与手掌（只在断墙边缘外侧）
+    // 高压尸群：贴着断墙外侧拍打的近景尸脸与手掌（落在室外带内，不压门框）
     if (disaster && press > 0.14) {
       const nearN = Math.min(3, 1 + Math.floor(press * 2.6));
       for (let j = 0; j < nearN; j++) {
-        const cx = 610 + hash(j * 4.7 + 1) * 34;
+        const cx = 656 + hash(j * 4.7 + 1) * 46;
         const cy = 190 + hash(j * 3.1 + 2) * 130;
         const pulse = 0.94 + 0.06 * Math.sin(now * 0.003 + j);
         c.globalAlpha = clamp((0.26 + 0.42 * press) * (0.5 + 0.5 * k), 0, 0.78);
@@ -2587,13 +2587,13 @@
     // 准备期随进程微微转冷压暗，酝酿山雨欲来
     if (!disaster && k > 0.02) {
       c.fillStyle = `rgba(10,16,30,${0.04 + 0.10 * k})`;
-      c.fillRect(0, 0, 598, 460);
+      c.fillRect(0, 0, 622, 460);
     }
     if (lit) {
       const fl = 0.94 + 0.06 * Math.sin(now * 0.004);
       c.save(); c.globalCompositeOperation = 'screen';
-      glow(c, 180, 62, 240, [255, 178, 88], 0.20 * fl);
-      glow(c, 375, 235, 120, [244, 162, 74], 0.09 * fl); // 蜡烛暖光
+      glow(c, 140, 158, 230, [255, 178, 88], 0.20 * fl);   // 吊灯暖光
+      glow(c, 375, 285, 120, [244, 162, 74], 0.10 * fl);   // 台灯暖光
       c.restore();
       for (let i = 0; i < 20; i++) {
         const px = 120 + hash(i * 4.3) * 440;
@@ -2603,9 +2603,9 @@
       }
     } else {
       c.fillStyle = 'rgba(8,10,16,0.32)';
-      c.fillRect(0, 0, 598, 460);
+      c.fillRect(0, 0, 622, 460);
     }
-    // 剖面门缝斜射光柱（随封堵等级收窄，灾变转火橙），从栅栏缝斜落到室内地板
+    // 剖面门缝斜射光柱（随封堵等级收窄，灾变转火橙），从门洞斜落到室内地板
     const beamCol = disaster ? [255, 138, 70] : [214, 226, 238];
     const beamA = (disaster ? 0.075 : 0.055) * (1 - lv * 0.16);
     if (beamA > 0.005) {
@@ -2613,7 +2613,7 @@
       const slits = [[0.18, 0.022], [0.27, 0.024], [0.37, 0.026], [0.48, 0.026], [0.59, 0.024], [0.70, 0.022]];
       for (const [fy, fh] of slits) {
         const sy = fy * 460, sh = fh * 460;
-        const x0 = 488;
+        const x0 = 474;
         const a = beamA * (0.85 + 0.15 * Math.sin(now * 0.002 + fy * 8));
         const gr = c.createLinearGradient(x0, sy, x0 - 150, 430);
         gr.addColorStop(0, `rgba(${beamCol[0]},${beamCol[1]},${beamCol[2]},${a})`);
@@ -2629,7 +2629,41 @@
     c.restore();
   }
 
-  // 剖面门四档封堵（敞开→半封→全封→加固铁门窥孔），只作用在中间栅栏，
+  // 关上的整扇旧木门（敞开档不画，露出底图向外敞开的木门；其余档先把门拉回关上再逐级加固）
+  function drawClosedDoorBase(c, dx, dy, dw, dh) {
+    // 门扇底色：竖向拼板 + 木纹 + 边缘阴影，压暗吃进屋内暖光，贴近底图旧木门
+    const g = c.createLinearGradient(dx, dy, dx + dw, dy);
+    g.addColorStop(0, '#2b1e14'); g.addColorStop(0.35, '#44301f');
+    g.addColorStop(0.7, '#392719'); g.addColorStop(1, '#22170f');
+    c.fillStyle = g; c.fillRect(dx, dy, dw, dh);
+    woodGrain(c, dx, dy, dw, dh, 37, 0.22);
+    // 竖向拼板缝
+    c.strokeStyle = 'rgba(18,11,7,0.55)'; c.lineWidth = 1.2;
+    for (let i = 1; i < 4; i++) {
+      const sx = dx + (dw * i) / 4;
+      c.beginPath(); c.moveTo(sx, dy); c.lineTo(sx, dy + dh); c.stroke();
+    }
+    // 上下横撑木框
+    for (const [py, ph] of [[dy + 26, 22], [dy + dh - 54, 22]]) {
+      const hg = c.createLinearGradient(0, py, 0, py + ph);
+      hg.addColorStop(0, '#4d3723'); hg.addColorStop(0.5, '#3a291a'); hg.addColorStop(1, '#25190f');
+      c.fillStyle = hg; c.fillRect(dx, py, dw, ph);
+      c.fillStyle = 'rgba(20,12,8,0.45)'; c.fillRect(dx, py + ph - 2, dw, 2);
+    }
+    // 左侧旧铁铰链（贴近门框一侧）
+    for (const hy of [dy + 70, dy + dh - 100]) {
+      c.fillStyle = '#2b2a28'; c.fillRect(dx + 2, hy, 22, 9);
+      c.fillStyle = 'rgba(190,175,150,0.18)'; c.fillRect(dx + 2, hy, 22, 2);
+      nail(c, dx + 9, hy + 4.5); nail(c, dx + 18, hy + 4.5);
+    }
+    // 门扇四周压暗，融进门框与断墙
+    const edge = c.createLinearGradient(dx, 0, dx + 22, 0);
+    edge.addColorStop(0, 'rgba(10,6,4,0.55)'); edge.addColorStop(1, 'rgba(10,6,4,0)');
+    c.fillStyle = edge; c.fillRect(dx, dy, 22, dh);
+    c.fillStyle = 'rgba(10,6,4,0.45)'; c.fillRect(dx + dw - 12, dy, 12, dh);
+  }
+
+  // 剖面门四档封堵（敞开→半封→全封→加固铁门窥孔），只作用在中间门扇，
   // 右侧室外带永远可见；加固级门上留一枚猫眼可点击窥视。
   function drawCrossDoor(c, now, lv, disaster, ruinV) {
     if (lv <= 0) return;
@@ -2637,45 +2671,75 @@
     const k = crossIntensity(ruinV, disaster);
     c.save();
     c.beginPath(); c.rect(dx, dy, dw, dh); c.clip();
+    drawClosedDoorBase(c, dx, dy, dw, dh);
+
     if (lv === 1) {
-      // 半封：上下各钉 2 块横木板，中央留大缝看外面
-      for (const [py, ph] of [[18, 66], [88, 52], [272, 52], [324, 60]]) {
-        const g = c.createLinearGradient(0, py, 0, py + ph);
-        g.addColorStop(0, '#6a4b2f'); g.addColorStop(0.5, '#8d6741'); g.addColorStop(1, '#553b24');
-        c.fillStyle = g; c.fillRect(dx - 4, py, dw + 8, ph);
-        woodGrain(c, dx, py, dw, ph, py * 0.3, 0.2);
-        for (let x = dx + 16; x < dx + dw; x += 34) nail(c, x, py + ph / 2);
-        c.fillStyle = 'rgba(26,16,10,0.38)'; c.fillRect(dx - 4, py + ph - 3, dw + 8, 3);
+      // 半封：中央留一道真实透光观察缝，透出室外随时间变化的天光/火光与远处尸影
+      const sy0 = dy + 158, sy1 = dy + dh - 158;
+      const slitG = c.createLinearGradient(0, sy0, 0, sy1);
+      if (disaster) {
+        slitG.addColorStop(0, `rgba(${Math.round(150 + 60 * k)},${Math.round(62 + 30 * k)},42,${0.42 + 0.28 * k})`);
+        slitG.addColorStop(0.55, `rgba(${Math.round(110 + 50 * k)},${Math.round(48 + 18 * k)},36,${0.5 + 0.25 * k})`);
+        slitG.addColorStop(1, 'rgba(46,24,20,0.62)');
+      } else {
+        slitG.addColorStop(0, 'rgba(150,166,180,0.42)');
+        slitG.addColorStop(0.55, 'rgba(120,136,150,0.36)');
+        slitG.addColorStop(1, 'rgba(48,54,62,0.5)');
       }
-      // 一道斜撑
-      c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(-0.20);
+      c.fillStyle = slitG; c.fillRect(dx + 14, sy0, dw - 28, sy1 - sy0);
+      // 缝内模糊的远处尸影与火光，随 zedCount 增多
+      if (disaster) {
+        const sh = Math.round(2 + 6 * k);
+        for (let i = 0; i < sh; i++) {
+          const sx = dx + 24 + hash(i * 3.3) * (dw - 48);
+          const sbase = sy1 - 4 - hash(i * 5.1) * 20;
+          c.fillStyle = 'rgba(18,12,12,0.55)';
+          c.beginPath(); c.ellipse(sx, sbase - 12, 3.2, 9, 0, 0, 7); c.fill();
+          c.beginPath(); c.arc(sx, sbase - 23, 3, 0, 7); c.fill();
+        }
+      }
+      // 缝两侧门框压暗，凸显透光
+      c.fillStyle = 'rgba(12,8,6,0.6)'; c.fillRect(dx + 10, sy0, 5, sy1 - sy0); c.fillRect(dx + dw - 15, sy0, 5, sy1 - sy0);
+      // 上下各钉做旧横木板，压暗融进底图
+      for (const [py, ph] of [[dy + 40, 62], [dy + 108, 48], [dy + dh - 158, 48], [dy + dh - 104, 60]]) {
+        const g = c.createLinearGradient(0, py, 0, py + ph);
+        g.addColorStop(0, '#4a3522'); g.addColorStop(0.5, '#65482e'); g.addColorStop(1, '#382718');
+        c.fillStyle = g; c.fillRect(dx - 4, py, dw + 8, ph);
+        woodGrain(c, dx, py, dw, ph, py * 0.3, 0.24);
+        for (let x = dx + 16; x < dx + dw; x += 34) nail(c, x, py + ph / 2);
+        c.fillStyle = 'rgba(16,10,6,0.5)'; c.fillRect(dx - 4, py + ph - 3, dw + 8, 4);
+      }
+      // 一道做旧斜撑
+      c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(-0.16);
       const g = c.createLinearGradient(-5, 0, 5, 0);
-      g.addColorStop(0, '#5a3e26'); g.addColorStop(0.5, '#8a6440'); g.addColorStop(1, '#5a3e26');
+      g.addColorStop(0, '#3d2a1a'); g.addColorStop(0.5, '#5c422a'); g.addColorStop(1, '#3d2a1a');
       c.fillStyle = g; c.fillRect(-5, -dh / 2 - 20, 10, dh + 40);
       nail(c, 0, -dh / 2 + 12); nail(c, 0, dh / 2 - 12); c.restore();
     } else if (lv === 2) {
-      // 全封：钉满横木板 + 锈铁斜撑，板缝仍留透光细缝（外面始终在画里）
-      for (let py = 12; py < dh - 8; py += 44) {
+      // 全封：钉满做旧横木板 + 锈铁斜撑，板缝仍留细光
+      for (let py = dy + 12; py < dy + dh - 8; py += 44) {
         const ph = 38;
         const g = c.createLinearGradient(0, py, 0, py + ph);
-        g.addColorStop(0, '#5d4229'); g.addColorStop(0.5, '#7e5b39'); g.addColorStop(1, '#4b341f');
+        g.addColorStop(0, '#3f2d1c'); g.addColorStop(0.5, '#59412a'); g.addColorStop(1, '#302115');
         c.fillStyle = g; c.fillRect(dx - 4, py, dw + 8, ph);
-        woodGrain(c, dx, py, dw, ph, py * 0.4, 0.18);
+        woodGrain(c, dx, py, dw, ph, py * 0.4, 0.22);
         for (let x = dx + 20; x < dx + dw; x += 40) nail(c, x, py + ph / 2);
-        c.fillStyle = 'rgba(20,12,8,0.45)'; c.fillRect(dx - 4, py + ph - 3, dw + 8, 4);
+        c.fillStyle = 'rgba(14,8,5,0.55)'; c.fillRect(dx - 4, py + ph - 3, dw + 8, 4);
       }
-      c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(-0.24);
+      c.save(); c.translate(dx + dw / 2, dy + dh / 2); c.rotate(-0.20);
       ironStrip(c, -6, -dh / 2 - 20, 12, dh + 40, 701);
       c.restore();
     } else {
-      // 加固：锈铁门板错落钉满栅栏，露出原木框，门上留一枚黄铜猫眼
-      const plates = [[6, 10, dw * 0.46, 108], [dw * 0.50, 6, dw * 0.46, 112],
-                      [4, 126, dw * 0.47, 118], [dw * 0.51, 124, dw * 0.45, 120],
-                      [6, 250, dw * 0.46, 132], [dw * 0.50, 250, dw * 0.46, 130]];
+      // 加固：错落锈铁板钉满整扇门（长短交错、非整齐方格），横向加厚门闩，门上留一枚黄铜猫眼
+      const plates = [
+        [2, 10, dw * 0.62, 76], [dw * 0.66, 6, dw * 0.33, 96],
+        [4, 94, dw * 0.36, 92], [dw * 0.40, 96, dw * 0.58, 78],
+        [2, 190, dw * 0.54, 84], [dw * 0.58, 182, dw * 0.41, 98],
+        [4, 282, dw * 0.43, 138], [dw * 0.47, 286, dw * 0.52, 134]
+      ];
       plates.forEach((p, i) => ironStrip(c, dx + p[0], dy + p[1], p[2], p[3], 811 + i * 17));
-      // 横向加厚门闩
-      ironStrip(c, dx - 2, dy + 194, dw + 4, 16, 933);
-      rivetLine(c, dx + 10, dy + 202, dx + dw - 10, dy + 202, 34, 941);
+      ironStrip(c, dx - 2, dy + 178, dw + 4, 15, 933);
+      rivetLine(c, dx + 10, dy + 185, dx + dw - 10, dy + 185, 34, 941);
       // 猫眼：黄铜外圈 + 深色镜片 + 呼吸反光，提示可点
       const [px, py] = CROSS_PEEK;
       const pulse = 0.55 + 0.45 * Math.sin(now * 0.004);
@@ -2698,7 +2762,7 @@
     const ambient = lit ? 'rgba(255,188,110,0.10)' : 'rgba(18,20,28,0.28)';
     // 储物货架：底图已有罐头架，升级时在旁添做旧木箱（带木纹、投影、暖光边）
     if (b.shelves > 0) {
-      const bx = 236, by = 294;
+      const bx = 224, by = 304;
       c.fillStyle = 'rgba(0,0,0,0.5)';
       c.beginPath(); c.ellipse(bx + 26, by + 32, 30, 5, 0, 0, 7); c.fill();
       const stack = [[bx, by, 52, 30], [bx + 6, by - 26, 40, 26], [bx + 12, by - 48, 28, 22]];
@@ -2718,20 +2782,20 @@
     // 净水器：桌边旧金属滤水桶，玻璃水位带微弱冷反光（不涂纯色亮块）
     if (b.purifier > 0) {
       c.fillStyle = 'rgba(0,0,0,0.5)';
-      c.beginPath(); c.ellipse(330, 350, 14, 4, 0, 0, 7); c.fill();
-      const g = c.createLinearGradient(318, 300, 342, 300);
+      c.beginPath(); c.ellipse(318, 354, 14, 4, 0, 0, 7); c.fill();
+      const g = c.createLinearGradient(306, 302, 330, 302);
       g.addColorStop(0, '#222c30'); g.addColorStop(0.45, '#39474c'); g.addColorStop(1, '#1a2226');
-      c.fillStyle = g; rr(c, 318, 300, 24, 48, 3); c.fill();
-      c.strokeStyle = 'rgba(10,14,16,0.8)'; c.lineWidth = 1; rr(c, 318, 300, 24, 48, 3); c.stroke();
-      const wg = c.createLinearGradient(322, 310, 338, 338);
+      c.fillStyle = g; rr(c, 306, 302, 24, 50, 3); c.fill();
+      c.strokeStyle = 'rgba(10,14,16,0.8)'; c.lineWidth = 1; rr(c, 306, 302, 24, 50, 3); c.stroke();
+      const wg = c.createLinearGradient(310, 312, 326, 340);
       wg.addColorStop(0, lit ? 'rgba(118,168,186,0.30)' : 'rgba(84,120,138,0.16)');
       wg.addColorStop(1, 'rgba(40,64,74,0.10)');
-      c.fillStyle = wg; rr(c, 322, 310, 16, 28, 2); c.fill();
-      c.fillStyle = 'rgba(220,236,240,0.14)'; c.fillRect(324, 312, 2, 24); // 玻璃竖向反光
+      c.fillStyle = wg; rr(c, 310, 312, 16, 28, 2); c.fill();
+      c.fillStyle = 'rgba(220,236,240,0.14)'; c.fillRect(312, 314, 2, 24); // 玻璃竖向反光
     }
     // 种植箱：做旧木箱 + 暗绿菜苗（低饱和、错落叶片），Lv2 加细金属灯架
     if (b.garden > 0) {
-      const gx = 118, gy = 372, gw = 138;
+      const gx = 108, gy = 390, gw = 136;
       c.fillStyle = 'rgba(0,0,0,0.55)';
       c.beginPath(); c.ellipse(gx + gw / 2, gy + 34, gw * 0.54, 8, 0, 0, 7); c.fill();
       const g = c.createLinearGradient(gx, gy, gx, gy + 30);
@@ -2810,20 +2874,20 @@
         const spd = (storm ? 0.95 : 0.72) + hash(i * 4.3) * 0.5;
         const len = (storm ? 18 : 12) + hash(i * 2.9) * 10;
         const y = ((now * spd + hash(i * 5.1) * 520) % 520) - 30;
-        const x = 596 + ((hash(i * 9.7) * 310 + now * (storm ? 0.22 : 0.13)) % 310);
+        const x = 620 + ((hash(i * 9.7) * 280 + now * (storm ? 0.22 : 0.13)) % 280);
         const a = (storm ? 0.40 : 0.28) * (0.6 + hash(i * 3.1) * 0.6);
         c.strokeStyle = `rgba(190,214,240,${a})`;
         c.lineWidth = storm ? 1.1 : 0.85;
         c.beginPath(); c.moveTo(x, y); c.lineTo(x - (storm ? 5 : 3), y + len); c.stroke();
       }
       c.fillStyle = `rgba(20,32,48,${storm ? 0.14 : 0.08})`;
-      c.fillRect(595, 0, 305, 460);
+      c.fillRect(620, 0, 280, 460);
       c.restore();
     }
     const la = lightningAlpha(now, weatherV);
     if (la > 0.01) {
       const slot = Math.floor(now / 1700);
-      const x0 = 640 + hash(slot * 7.3) * 230;
+      const x0 = 648 + hash(slot * 7.3) * 230;
       c.save(); clipCrossOutdoor(c);
       c.strokeStyle = `rgba(220,235,255,${0.85 * la})`; c.lineWidth = 2;
       c.shadowColor = 'rgba(180,210,255,0.9)'; c.shadowBlur = 12;
@@ -2832,12 +2896,12 @@
       for (let i = 1; i <= 7; i++) { px += (hash(slot * 19 + i * 3) - 0.5) * 38; c.lineTo(px, i * 36); }
       c.stroke();
       c.fillStyle = `rgba(190,215,250,${0.25 * la})`;
-      c.fillRect(595, 0, 305, 460);
+      c.fillRect(620, 0, 280, 460);
       c.restore();
       // 室内只受极淡反射
       c.save(); clipCrossInterior(c);
       c.fillStyle = `rgba(190,215,250,${0.035 * la})`;
-      c.fillRect(0, 0, 598, 460);
+      c.fillRect(0, 0, 622, 460);
       c.restore();
     }
   }
@@ -2852,7 +2916,7 @@
     c.save(); c.beginPath(); c.arc(cx, cy, R - 6, 0, 7); c.clip();
     // 镜片底：取右侧室外带放大铺满
     if (crossReady) {
-      const sx = 610, sy = 20, sw = 290, sh = 420;
+      const sx = 622, sy = 20, sw = 278, sh = 420;
       const scale = Math.max((R * 2) / sw, (R * 2) / sh) * 1.05;
       const dw = sw * scale, dh = sh * scale;
       c.drawImage(crossImg, (sx / W) * crossImg.width, (sy / H) * crossImg.height,
@@ -2913,13 +2977,13 @@
   function crossHotspots(state) {
     const b = state.build;
     const spots = [
-      { id: 'workbench', name: '工作台', rect: [258, 222, 205, 128], built: b.workbench > 0, kind: 'craft', tag: true },
-      { id: 'stove',     name: '炉灶',   rect: [390, 336, 54, 56],   built: b.stove > 0, kind: 'craft', tag: true },
-      { id: 'shelves',   name: '储物货架', rect: [230, 240, 82, 84], built: b.shelves > 0, kind: 'build', tag: true },
-      { id: 'purifier',  name: '净水器', rect: [314, 296, 32, 56],   built: b.purifier > 0, kind: 'build', tag: true },
-      { id: 'garden',    name: '种植箱', rect: [114, 344, 146, 66],  built: b.garden > 0, kind: 'build', tag: true },
-      { id: 'generator', name: '发电机', rect: [428, 338, 52, 46],   built: b.generator > 0, kind: 'gen', tag: true },
-      { id: 'boards',    name: '门窗加固', rect: [470, 90, 128, 240], built: b.boards > 0, kind: 'build', tag: false, stage: CROSS_STAGES[b.boards] || '敞开' },
+      { id: 'workbench', name: '工作台', rect: [108, 300, 130, 122], built: b.workbench > 0, kind: 'craft', tag: true },
+      { id: 'stove',     name: '炉灶',   rect: [388, 336, 56, 58],   built: b.stove > 0, kind: 'craft', tag: true },
+      { id: 'shelves',   name: '储物货架', rect: [178, 180, 92, 158], built: b.shelves > 0, kind: 'build', tag: true },
+      { id: 'purifier',  name: '净水器', rect: [300, 296, 36, 58],   built: b.purifier > 0, kind: 'build', tag: true },
+      { id: 'garden',    name: '种植箱', rect: [104, 384, 144, 62],  built: b.garden > 0, kind: 'build', tag: true },
+      { id: 'generator', name: '发电机', rect: [424, 338, 54, 48],   built: b.generator > 0, kind: 'gen', tag: true },
+      { id: 'boards',    name: '门窗加固', rect: [456, 90, 168, 250], built: b.boards > 0, kind: 'build', tag: false, stage: CROSS_STAGES[b.boards] || '敞开' },
       { id: 'traps',     name: '警戒陷阱', rect: [398, 404, 146, 40], built: b.traps > 0, kind: 'build', tag: false }
     ];
     if (b.boards >= 3) {
