@@ -2402,18 +2402,25 @@
    * 封堵只作用在中门，右侧室外带永远可见，承载随时间递增的末世景象与尸群；
    * 雨 / 闪电 / 冷色压暗严格裁剪在右侧室外带，屋内绝不下雨。
    * ========================================================= */
-  const CROSS_SRC = 'assets/cross-base.jpg';
-  const crossImg = new Image();
+  // 四档写实门底图：敞开(0) / 半封(1) / 全封(2) / 加固(3)，同构图同光影，
+  // 只把门扇区域换掉，室内家具与右侧室外带 100% 复用原底图，交叉淡入零漂移
+  const CROSS_SRCS = [
+    'assets/cross-base.jpg', 'assets/cross-door-1.jpg',
+    'assets/cross-door-2.jpg', 'assets/cross-door-3.jpg'
+  ];
+  const crossImgs = CROSS_SRCS.map(() => new Image());
   let crossReady = false;
-  crossImg.onload = () => { crossReady = true; };
-  crossImg.onerror = () => { crossReady = false; };
-  crossImg.src = CROSS_SRC;
+  crossImgs[0].onload = () => { crossReady = true; };
+  crossImgs[0].src = CROSS_SRCS[0];
+  for (let i = 1; i < CROSS_SRCS.length; i++) crossImgs[i].src = CROSS_SRCS[i];
+  const crossImg = crossImgs[0]; // 室外带/猫眼镜片始终取原底图（右侧室外四档一致）
+  let doorFadeLv = 0, doorFadeFrom = 0, doorFadeStart = -1e9;
 
   // 右侧室外带（断墙外侧）多边形，雨/火/尸/闪电严格裁在此，屋内绝不下雨
   const CROSS_OUT = [[622, 0], [900, 0], [900, 460], [648, 460], [640, 402], [630, 336], [624, 268], [622, 188], [622, 96]];
   // 中间剖面门（门洞 + 向外敞开的木门板 + 断墙门框），封堵四档只作用在这里
   const CROSS_DOOR = [456, 28, 168, 428];
-  const CROSS_PEEK = [514, 231]; // 加固级门上猫眼中心（可点击窥视）
+  const CROSS_PEEK = [516, 218]; // 加固级门上黄铜猫眼中心（对齐写实底图，可点击窥视）
 
   function crossOutdoorPath(c) {
     c.beginPath(); c.moveTo(CROSS_OUT[0][0], CROSS_OUT[0][1]);
@@ -3004,8 +3011,21 @@
     const disaster = S.phase === 'disaster' || S.phase === 'victory';
     const weatherV = env.weather || 'clear';
     const lv = S.build.boards;
-    // 1) 剖面底图
-    ctx.drawImage(crossImg, 0, 0, W, H);
+    // 1) 剖面底图：按封堵等级交叉淡入对应写实门底图（其余区域四档完全一致）
+    if (lv !== doorFadeLv) {
+      doorFadeFrom = doorFadeLv;
+      doorFadeLv = lv;
+      doorFadeStart = now;
+    }
+    const doorFade = clamp((now - doorFadeStart) / 420, 0, 1);
+    const curImg = crossImgs[lv] && crossImgs[lv].complete ? crossImgs[lv] : crossImg;
+    const oldImg = crossImgs[doorFadeFrom] && crossImgs[doorFadeFrom].complete ? crossImgs[doorFadeFrom] : crossImg;
+    if (doorFade < 1 && oldImg !== curImg) {
+      ctx.drawImage(oldImg, 0, 0, W, H);
+      ctx.save(); ctx.globalAlpha = doorFade; ctx.drawImage(curImg, 0, 0, W, H); ctx.restore();
+    } else {
+      ctx.drawImage(curImg, 0, 0, W, H);
+    }
     // 2) 右侧室外带：随时间递增的火海/血月/浓烟
     drawCrossOutdoorWorld(ctx, now, disaster, env.ruin || 0, weatherV);
     // 3) 右侧室外带：随时间/天数递增的尸群
@@ -3014,8 +3034,7 @@
     drawCrossInteriorLight(ctx, now, env.lampOn, disaster, env.ruin || 0, lv);
     // 5) 室内设施升级叠加
     drawCrossFacilities(ctx, now, env.lampOn);
-    // 6) 中间剖面门四档封堵
-    drawCrossDoor(ctx, now, lv, disaster, env.ruin || 0);
+    // 6) 门四档已由写实底图交叉淡入呈现，不再叠加手绘门
     // 7) 右侧室外带雨/闪电（屋内绝不下雨）
     drawCrossWeather(ctx, now, weatherV);
     // 8) 暗角：只压室内四周与画面外框，右侧室外带保持明亮清晰
