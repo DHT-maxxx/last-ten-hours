@@ -2402,7 +2402,7 @@
    * 封堵只作用在中门，右侧室外带永远可见，承载随时间递增的末世景象与尸群；
    * 雨 / 闪电 / 冷色压暗严格裁剪在右侧室外带，屋内绝不下雨。
    * ========================================================= */
-  const CROSS_SRC = 'assets/cross-base.png';
+  const CROSS_SRC = 'assets/cross-base.jpg';
   const crossImg = new Image();
   let crossReady = false;
   crossImg.onload = () => { crossReady = true; };
