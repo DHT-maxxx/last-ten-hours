@@ -1421,10 +1421,20 @@
       ruin: ruinLevel(),
       weather: (S.weather && S.weather.type) || 'clear',
       uiScale: viewMode === 'zoom' ? 1.4 : 1,
-      hover: hoverSpot
+      hover: hoverSpot,
+      peeking: peeking,
+      peekCenterX: visibleCenterX()
     });
     renderSceneLabels();
     if (flashDoor > 0.02) flashDoor *= 0.94;
+  }
+
+  // 当前可见视口中心对应的画布逻辑 X（放大/手机横滑时猫眼跟随居中）
+  function visibleCenterX() {
+    const cw = canvas.clientWidth || window.Scene.W;
+    const vw = sceneScroll.clientWidth || cw;
+    const center = (sceneScroll.scrollLeft + vw / 2) / cw * window.Scene.W;
+    return clamp(center, 150, window.Scene.W - 150);
   }
 
   // DOM 设施标签层：矢量文字，放大不模糊；悬停气泡也由 DOM 渲染
@@ -1436,25 +1446,29 @@
       if (lastLabelsHTML !== '') { layer.innerHTML = ''; lastLabelsHTML = ''; }
       return;
     }
-    const labels = window.Scene.backdropLabels(S);
+    const labels = peeking ? [] : window.Scene.backdropLabels(S);
     let html = labels.map(l => {
       const lv = l.kind === 'build' && l.lv ? `<span class="tag-lv">Lv.${l.lv}</span>` : '';
       return `<div class="scene-tag" style="left:${l.x.toFixed(2)}%;top:${l.y.toFixed(2)}%">${l.name}${lv}</div>`;
     }).join('');
-    if (hoverSpot) {
+    if (hoverSpot && !peeking) {
       let label;
-      if (hoverSpot.kind === 'craft') label = hoverSpot.built ? `${hoverSpot.name} · 点击打开合成` : `${hoverSpot.name}（未建）`;
+      if (hoverSpot.kind === 'peek') label = '👁 窥孔 · 按住窥视外面';
+      else if (hoverSpot.kind === 'craft') label = hoverSpot.built ? `${hoverSpot.name} · 点击打开合成` : `${hoverSpot.name}（未建）`;
       else if (hoverSpot.kind === 'gen') label = hoverSpot.built ? `${hoverSpot.name} · 点击${S.genOn ? '停机' : '开机'}` : `${hoverSpot.name}（未建）`;
+      else if (hoverSpot.id === 'boards') label = `门窗 ${hoverSpot.stage || '敞开'} Lv.${S.build.boards} · 点击查看封堵`;
       else label = hoverSpot.built ? `${hoverSpot.name} Lv.${S.build[hoverSpot.id]} · 点击查看` : `${hoverSpot.name} · 点击查看`;
       const hx = (hoverSpot.rect[0] + hoverSpot.rect[2] / 2) / window.Scene.W * 100;
       const hy = hoverSpot.rect[1] / window.Scene.H * 100;
       html += `<div class="scene-hover-tip" style="left:${hx.toFixed(2)}%;top:${hy.toFixed(2)}%">${label}</div>`;
     }
+    if (peeking) html += `<div class="scene-hover-tip peep-tip" style="left:${(visibleCenterX() / window.Scene.W * 100).toFixed(2)}%;top:88%">👁 窥视中 · 松开或点别处结束</div>`;
     if (html !== lastLabelsHTML) { layer.innerHTML = html; lastLabelsHTML = html; }
   }
 
   /* -------------------- 点击交互（写实底图 / 矢量场景共用） -------------------- */
   let hoverSpot = null;
+  let peeking = false;
   function canvasPos(e) {
     const rect = canvas.getBoundingClientRect();
     return [
@@ -1478,9 +1492,38 @@
     canvas.style.cursor = hoverSpot ? 'pointer' : 'default';
   });
   canvas.addEventListener('mouseleave', () => { hoverSpot = null; canvas.style.cursor = 'default'; });
+  // 加固级猫眼：按住窥视（松开结束），轻点则切换常驻窥视
+  let peekHold = false, peekPinned = false, peekDownAt = 0, peekLongHold = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const [x, y] = canvasPos(e);
+    const h = hitSpot(x, y);
+    if (h && h.kind === 'peek') {
+      peeking = true; peekHold = true; peekDownAt = performance.now(); peekLongHold = false;
+      hoverSpot = null;
+      e.stopPropagation();
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    } else if (peekPinned) {
+      peekPinned = false; peeking = false;
+    }
+  });
+  const endPeekHold = () => {
+    if (!peekHold) return;
+    peekLongHold = (performance.now() - peekDownAt) > 350;
+    peekHold = false;
+    if (!peekPinned) peeking = false;
+  };
+  window.addEventListener('pointerup', endPeekHold);
+  window.addEventListener('pointercancel', endPeekHold);
+
   canvas.addEventListener('click', (e) => {
     const [x, y] = canvasPos(e);
     const h = hitSpot(x, y);
+    if (h && h.kind === 'peek') {
+      if (!peekLongHold) { peekPinned = !peekPinned; peeking = peekPinned; }
+      return;
+    }
+    if (peeking) { peekPinned = false; peeking = false; }
     if (!h) return;
     hoverSpot = null;
     if (h.kind === 'gen') {

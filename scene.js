@@ -1643,18 +1643,24 @@
   }
 
   /* ---------------- 底图模式：设施可点击热区（与透窗剪影/屋外设施坐标对齐） ---------------- */
+  const BOARD_STAGES = ['敞开', '半封', '全封', '加固'];
   function backdropHotspots(state) {
     const b = state.build;
-    return [
+    const spots = [
       { id: 'workbench', name: '工作台', rect: [544, 286, 130, 82], built: b.workbench > 0, kind: 'craft', tag: true },
       { id: 'stove',     name: '炉灶',   rect: [678, 284, 82, 96], built: b.stove > 0, kind: 'craft', tag: true },
       { id: 'shelves',   name: '储物货架', rect: [92, 256, 126, 92], built: b.shelves > 0, kind: 'build', tag: true },
       { id: 'purifier',  name: '净水器', rect: [270, 282, 42, 66], built: b.purifier > 0, kind: 'build', tag: true },
       { id: 'garden',    name: '种植箱', rect: [124, 368, 170, 66], built: b.garden > 0, kind: 'build', tag: true },
       { id: 'generator', name: '发电机', rect: [776, 344, 96, 82], built: b.generator > 0, kind: 'gen', tag: true },
-      { id: 'boards',    name: '门窗加固', rect: [368, 128, 90, 214], built: b.boards > 0, kind: 'build', tag: false },
+      { id: 'boards',    name: '门窗加固', rect: [368, 128, 90, 214], built: b.boards > 0, kind: 'build', tag: false, stage: BOARD_STAGES[b.boards] || '敞开' },
       { id: 'traps',     name: '警戒陷阱', rect: [312, 396, 210, 34], built: b.traps > 0, kind: 'build', tag: false }
     ];
+    // 加固级：门上猫眼单独设为最高优先级热区，按住/点击窥视外面
+    if (b.boards >= 3) {
+      spots.unshift({ id: 'peephole', name: '窥孔', rect: [PEEK_CENTER[0] - 14, PEEK_CENTER[1] - 14, 28, 28], built: true, kind: 'peek', tag: false });
+    }
+    return spots;
   }
 
   // 悬停时给设施图描一圈呼吸虚线框；frameOnly 时气泡文字交给 DOM 层（放大不模糊）
@@ -1690,58 +1696,131 @@
     ctx.restore();
   }
 
-  /* ---------------- 写实底图：屋外设施与门窗加固 ---------------- */
+  /* ---------------- 门窗封堵四阶段：敞开 / 半封 / 全封 / 加固 ----------------
+   * 核心理念：「封住洞口，外面始终留在画里」——封堵越严，透进来的光越碎，
+   * 视野越窄而安全感越强；加固级留一枚可点击的窥孔（猫眼）窥视外面。
+   * lv = S.build.boards (0=敞开, 1=半封, 2=全封, 3=加固)
+   */
+  const PEEK_CENTER = [413, 226]; // 门上猫眼中心（加固级可点击窥视）
+
+  // 返回每扇窗的木板与透光缝纵向布局，供光柱与板条共用（保证缝隙与光带对齐）
+  function plankLayout(lv, wy, wh) {
+    if (lv === 0) return { planks: [], slits: [[wy, wh]] };
+    const n = lv === 1 ? 3 : 5;                 // 半封 3 块板宽缝；全封 5 块板细缝
+    const ratio = lv === 1 ? 0.17 : 0.175;      // 单板高度占窗高
+    const bh = wh * ratio;
+    const gap = (wh - n * bh) / (n + 1);
+    const planks = [], slits = [];
+    let y = wy;
+    for (let i = 0; i <= n; i++) {
+      slits.push([y, gap]); y += gap;
+      if (i < n) { planks.push([y, bh]); y += bh; }
+    }
+    return { planks, slits };
+  }
+
+  // 光柱 + 沙尘直灌 + 地板条纹光影：随封堵等级收窄、碎裂
+  function drawWindowLight(ctx, now, disaster, ruinV, lv, lit) {
+    const fireC = disaster ? [255, 138, 66] : [255, 208, 140];
+    const dustC = disaster ? [220, 190, 170] : [255, 226, 178];
+    const strength = [1, 0.72, 0.42, 0.10][lv] || 1;
+    for (const [wx, wy, ww, wh] of [WIN_L, WIN_R]) {
+      const { slits } = plankLayout(lv, wy, wh);
+      const floorY = H - 6;
+      const drift = 38; // 光从窗外斜向室内右下投射
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const [sy, sh] of slits) {
+        // 从每条透光缝斜射到地板的梯形光带
+        const spread = 26 + sh * 0.9;
+        const grad = ctx.createLinearGradient(wx, sy, wx + drift, floorY);
+        const a = (0.10 + 0.10 * (lit ? 1 : 0.35)) * strength * clamp(sh / (wh * 0.16), 0.45, 1.5);
+        grad.addColorStop(0, rgba(fireC, a));
+        grad.addColorStop(0.65, rgba(fireC, a * 0.55));
+        grad.addColorStop(1, rgba(fireC, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(wx + 2, sy);
+        ctx.lineTo(wx + ww - 2, sy);
+        ctx.lineTo(wx + ww - 2 + drift + spread, floorY);
+        ctx.lineTo(wx + 2 + drift - spread, floorY);
+        ctx.closePath(); ctx.fill();
+      }
+      // 全封：地板上明显的明暗条纹光影（板缝投下的细条）
+      if (lv === 2) {
+        for (const [sy, sh] of slits) {
+          const fy = wy + wh + 18 + (sy - wy) * 0.9;
+          const g2 = ctx.createLinearGradient(wx, fy, wx + ww, fy);
+          g2.addColorStop(0, rgba(fireC, 0));
+          g2.addColorStop(0.5, rgba(fireC, 0.16));
+          g2.addColorStop(1, rgba(fireC, 0));
+          ctx.fillStyle = g2;
+          ctx.fillRect(wx + 10, clamp(fy, wy + wh + 6, H - 14), ww - 20, Math.max(2, sh * 0.5));
+        }
+      }
+      ctx.restore();
+
+      // 沙尘 / 灰烬直灌：敞开最多、加固最少，沿光柱斜向流动
+      const dustN = [22, 12, 5, 1][lv] || 0;
+      if (dustN) {
+        ctx.save();
+        for (let i = 0; i < dustN; i++) {
+          const seed = i * 7.3 + wx * 0.1;
+          const t = ((now * (0.00018 + hash(seed) * 0.00016) + hash(seed * 2)) % 1);
+          const sy0 = wy + hash(seed * 3) * wh;
+          const px = wx + 6 + hash(seed * 5) * (ww - 12) + drift * t + Math.sin(now * 0.002 + i) * 4;
+          const py = sy0 + (floorY - sy0) * t;
+          const a = (0.16 + hash(seed * 7) * 0.24) * strength * (1 - t * 0.45);
+          ctx.fillStyle = rgba(dustC, a);
+          ctx.beginPath(); ctx.arc(px, py, 0.7 + hash(seed * 11) * 1.3, 0, 7); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   function drawBackdropFacilities(ctx, now, lit) {
     const b = S.build;
     const lv = b.boards;
-    // 门窗加固：随等级在窗/门上叠加木板、钢板、铆钉（底图本身已有基础木板，这里做可见增量）
     if (lv >= 1) {
       for (const [wx, wy, ww, wh] of [WIN_L, WIN_R]) {
         ctx.save();
         ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+        const { planks } = plankLayout(lv, wy, wh);
         if (lv === 1) {
-          // Lv1：额外交叉木条 + 钉子
-          for (let i = 0; i < 3; i++) {
-            ctx.save(); ctx.translate(wx + 22 + i * 34, wy + wh / 2);
-            ctx.rotate(i % 2 ? 0.28 : -0.24);
-            const g = ctx.createLinearGradient(-5, 0, 5, 0);
-            g.addColorStop(0, '#5a3e26'); g.addColorStop(0.5, '#8a6440'); g.addColorStop(1, '#5a3e26');
-            ctx.fillStyle = g; ctx.fillRect(-4.5, -wh / 2 - 6, 9, wh + 12);
-            nail(ctx, 0, -wh / 2 + 4); nail(ctx, 0, wh / 2 - 4);
-            ctx.restore();
+          // 半封：3 块横木板 + 钉子，宽板缝能看见外面一条条
+          for (const [py, ph] of planks) {
+            const g = ctx.createLinearGradient(0, py, 0, py + ph);
+            g.addColorStop(0, '#6b4c30'); g.addColorStop(0.5, '#926c46'); g.addColorStop(1, '#5a3e26');
+            ctx.fillStyle = g; ctx.fillRect(wx - 3, py, ww + 6, ph);
+            woodGrain(ctx, wx, py, ww, ph, py * 0.3, 0.22);
+            for (let x = wx + 14; x < wx + ww; x += 30) nail(ctx, x, py + ph / 2);
           }
         } else if (lv === 2) {
-          // Lv2：横向木板 + 铁皮压条，板间留观察缝透出窗外火光
-          const rows = 3, gap = wh * 0.11, bh = (wh - gap * (rows + 1)) / rows;
-          for (let r = 0; r < rows; r++) {
-            const py = wy + gap + r * (bh + gap);
-            const g = ctx.createLinearGradient(0, py, 0, py + bh);
-            g.addColorStop(0, '#6b4c30'); g.addColorStop(0.5, '#926c46'); g.addColorStop(1, '#5a3e26');
-            ctx.fillStyle = g; ctx.fillRect(wx - 2, py, ww + 4, bh);
-            ctx.fillStyle = '#46525c'; ctx.fillRect(wx - 2, py + bh - 2.5, ww + 4, 2.5);
-            for (let x = wx + 12; x < wx + ww; x += 24) rivet(ctx, x, py + bh / 2);
+          // 全封：5 块板钉满 + 铁皮压条，细缝漏光，看不见危险
+          for (const [py, ph] of planks) {
+            const g = ctx.createLinearGradient(0, py, 0, py + ph);
+            g.addColorStop(0, '#5a3f28'); g.addColorStop(0.5, '#7d5b3a'); g.addColorStop(1, '#4c3320');
+            ctx.fillStyle = g; ctx.fillRect(wx - 3, py, ww + 6, ph);
+            woodGrain(ctx, wx, py, ww, ph, py * 0.3, 0.2);
+            ctx.fillStyle = '#46525c'; ctx.fillRect(wx - 3, py + ph - 3, ww + 6, 3);
+            for (let x = wx + 14; x < wx + ww; x += 28) rivet(ctx, x, py + ph / 2);
           }
         } else {
-          // Lv3：铆钉钢板带 + 上下包边，留出观察缝可见血月火海尸群（钉死但留一线视野）
-          const rows = 3, gap = wh * 0.13, bh = (wh - gap * (rows + 1)) / rows;
-          // 上下包边钢板
-          ctx.fillStyle = 'rgba(46,52,56,0.9)';
-          ctx.fillRect(wx - 2, wy, ww + 4, gap * 0.9);
-          ctx.fillRect(wx - 2, wy + wh - gap * 0.9, ww + 4, gap * 0.9);
-          for (let r = 0; r < rows; r++) {
-            const py = wy + gap + r * (bh + gap);
-            const g = ctx.createLinearGradient(wx, py, wx + ww, py + bh);
-            g.addColorStop(0, '#3a4146'); g.addColorStop(0.5, '#4e5457'); g.addColorStop(1, '#2e3438');
-            ctx.fillStyle = g; ctx.fillRect(wx - 2, py, ww + 4, bh);
-            ctx.fillStyle = 'rgba(96,52,30,0.24)';
-            for (let i = 0; i < 3; i++) {
-              const rx = wx + hash(i * 3 + r * 7 + 1) * ww, ry = py + hash(i * 5 + r) * bh;
-              ctx.beginPath(); ctx.ellipse(rx, ry, 4 + hash(i * 9) * 7, 2 + hash(i * 2) * 3, 0, 0, 7); ctx.fill();
-            }
-            ctx.strokeStyle = 'rgba(20,24,28,0.5)'; ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(wx, py + bh * 0.5); ctx.lineTo(wx + ww, py + bh * 0.5); ctx.stroke();
-            for (let xx = wx + 10; xx < wx + ww; xx += 22) rivet(ctx, xx, py + 4);
+          // 加固：整面铆钉钢板 + 做旧锈斑，彻底封死（外面仅能通过门上猫眼窥视）
+          const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+          g.addColorStop(0, '#3a4146'); g.addColorStop(0.5, '#4e5457'); g.addColorStop(1, '#2e3438');
+          ctx.fillStyle = g; ctx.fillRect(wx - 3, wy, ww + 6, wh);
+          ctx.fillStyle = 'rgba(96,52,30,0.24)';
+          for (let i = 0; i < 14; i++) {
+            const rx = wx + hash(i * 3 + 1) * ww, ry = wy + hash(i * 7 + 2) * wh;
+            ctx.beginPath(); ctx.ellipse(rx, ry, 5 + hash(i * 5) * 9, 3 + hash(i * 9) * 5, 0, 0, 7); ctx.fill();
           }
+          ctx.strokeStyle = 'rgba(20,24,28,0.45)'; ctx.lineWidth = 1;
+          for (let yy = wy + 28; yy < wy + wh; yy += 34) {
+            ctx.beginPath(); ctx.moveTo(wx, yy); ctx.lineTo(wx + ww, yy); ctx.stroke();
+          }
+          for (let xx = wx + 12; xx < wx + ww; xx += 30) { rivet(ctx, xx, wy + 9); rivet(ctx, xx, wy + wh - 9); }
           ctx.strokeStyle = '#262c31'; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, ww, wh);
         }
         ctx.restore();
@@ -1756,17 +1835,37 @@
         g.addColorStop(0, '#5a3e26'); g.addColorStop(0.5, '#8a6440'); g.addColorStop(1, '#5a3e26');
         ctx.fillStyle = g; ctx.fillRect(-4.5, -dh / 2 - 6, 9, dh + 12);
         nail(ctx, 0, -dh / 2 + 6); nail(ctx, 0, dh / 2 - 6); ctx.restore();
-      } else if (lv >= 2) {
-        ctx.fillStyle = lv >= 3 ? 'rgba(62,68,72,0.78)' : 'rgba(78,57,36,0.78)';
-        ctx.fillRect(dx, dy, dw, dh);
+      } else if (lv === 2) {
+        ctx.fillStyle = 'rgba(78,57,36,0.82)'; ctx.fillRect(dx, dy, dw, dh);
         ctx.strokeStyle = 'rgba(28,24,20,0.55)'; ctx.lineWidth = 1.2;
         for (let yy = dy + 18; yy < dy + dh - 10; yy += 22) {
           ctx.beginPath(); ctx.moveTo(dx, yy); ctx.lineTo(dx + dw, yy); ctx.stroke();
         }
+        ctx.fillStyle = '#46525c';
+        for (let yy = dy + 24; yy < dy + dh - 12; yy += 44) ctx.fillRect(dx, yy, dw, 3);
         for (const xx of [dx + 9, dx + dw / 2, dx + dw - 9]) for (const yy of [dy + 12, dy + dh - 12]) rivet(ctx, xx, yy);
+      } else if (lv >= 3) {
+        // 加固门：整块钢板 + 一枚可点击的黄铜窥孔（猫眼）
+        const g = ctx.createLinearGradient(dx, dy, dx + dw, dy + dh);
+        g.addColorStop(0, '#3c4247'); g.addColorStop(0.5, '#4d545a'); g.addColorStop(1, '#2b3136');
+        ctx.fillStyle = g; ctx.fillRect(dx, dy, dw, dh);
+        ctx.strokeStyle = 'rgba(20,24,28,0.5)'; ctx.lineWidth = 1.2;
+        for (let yy = dy + 26; yy < dy + dh - 12; yy += 36) {
+          ctx.beginPath(); ctx.moveTo(dx, yy); ctx.lineTo(dx + dw, yy); ctx.stroke();
+        }
+        for (const xx of [dx + 10, dx + dw - 10]) for (const yy of [dy + 12, dy + dh - 12]) rivet(ctx, xx, yy);
+        // 猫眼：黄铜外圈 + 深色镜片 + 微弱反光，呼吸提示可点
+        const [px, py] = PEEK_CENTER;
+        const pulse = 0.55 + 0.45 * Math.sin(now * 0.004);
+        glow(ctx, px, py, 15, [245, 178, 88], 0.12 * pulse);
+        ctx.fillStyle = '#8a6a3c'; ctx.beginPath(); ctx.arc(px, py, 7.5, 0, 7); ctx.fill();
+        ctx.fillStyle = '#c9a86a'; ctx.beginPath(); ctx.arc(px, py, 6.2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#0d1116'; ctx.beginPath(); ctx.arc(px, py, 4.4, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(255,150,80,${0.35 + 0.3 * pulse})`;
+        ctx.beginPath(); ctx.arc(px - 1.3, py - 1.3, 1.5, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#3a2e1c'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(px, py, 7.5, 0, 7); ctx.stroke();
       }
     }
-
   }
 
   function drawBackdrop(ctx, lit, now, disaster, ruinV, zeds, zedCount, pressure) {
@@ -1814,9 +1913,11 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 窗外动态尸群（在加固层之前，透过观察缝可见）
+    // 窗外动态尸群（在加固层之前，透过板缝可见）
     drawWindowZombies(ctx, zeds, zedCount, now, disaster, ruinV, pressure);
-    // 屋内设施（随建造等级实体变化）+ 门窗加固
+    // 光柱 / 沙尘直灌 / 地板条纹光影（在板条之前，光从缝隙透出）
+    drawWindowLight(ctx, now, disaster, ruinV, S.build.boards, lit);
+    // 屋内设施（随建造等级实体变化）+ 门窗封堵
     drawRoomFacilities(ctx, now, lit);
     drawBackdropFacilities(ctx, now, lit);
     // 设施柔光反馈（与写实底图融合）
@@ -1892,6 +1993,79 @@
     }
   }
 
+  /* ---------------- 加固级：猫眼窥视外面（按住窥孔时） ---------------- */
+  // 画面压暗，中央一枚圆形猫眼镜片，放大显示窗外火海/城市与游荡尸群
+  function drawPeepholeView(ctx, now, disaster, ruinV, zeds, zedCount, pressure, cxArg) {
+    const cx = cxArg || W / 2, cy = H / 2, R = 168;
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,5,8,0.86)';
+    ctx.fillRect(0, 0, W, H);
+
+    // 镜片内：裁切圆形，放大窗外景象
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R - 6, 0, 7); ctx.clip();
+    const src = bgReady && (disaster || ruinV > 0.5) ? bgImg : (calmReady ? calmImg : bgImg);
+    if (src && src.complete && src.naturalWidth) {
+      // 取右窗窗外区域放大铺满镜片
+      const [wx, wy, ww, wh] = WIN_R;
+      const sx = wx, sy = wy, sw = ww, sh = wh;
+      // 保持比例放大到覆盖直径
+      const scale = Math.max((R * 2) / sw, (R * 2) / sh) * 1.15;
+      const dw = sw * scale, dh = sh * scale;
+      const drift = Math.sin(now * 0.0012) * 4; // 手持轻微晃动
+      ctx.drawImage(src, sx, sy, sw, sh, cx - dw / 2 + drift, cy - dh / 2, dw, dh);
+    } else {
+      ctx.fillStyle = disaster ? '#2a100c' : '#2a241c';
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    }
+    // 镜片内叠放大的动态尸群剪影（沿街道游荡）
+    const press = clamp((pressure || 0) / 100, 0, 1);
+    const count = Math.min(zedCount || 0, 18);
+    for (let i = 0; i < count; i++) {
+      const z = zeds && zeds[i]; if (!z) continue;
+      const depth = z.depth || 1;
+      const ds = (0.9 + depth * 0.35) * (z.size || 1);
+      const frac = hash(i * 2.3 + 0.7);
+      const zx = cx - R + 26 + frac * (R * 2 - 52) + Math.sin(now * 0.0008 * z.speed + z.phase) * 10;
+      const zy = cy + R * 0.58 - (3 - depth) * 10 + press * 8;
+      const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 4 * ds;
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#120e10';
+      ctx.beginPath(); ctx.ellipse(zx + sway * 0.3, zy - 12 * ds, 7 * ds, 17 * ds, 0.1, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 32 * ds, 6 * ds, 0, 7); ctx.fill();
+      const step = Math.sin(now * 0.004 * z.speed + z.phase) * 4 * ds;
+      ctx.strokeStyle = '#120e10'; ctx.lineWidth = 4 * ds; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(zx - 2, zy); ctx.lineTo(zx - 4 + step, zy + 14 * ds); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(zx + 2, zy); ctx.lineTo(zx + 4 - step, zy + 14 * ds); ctx.stroke();
+      if (disaster) {
+        ctx.strokeStyle = 'rgba(255,132,64,0.45)'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(zx + sway * 0.5, zy - 32 * ds, 6 * ds, Math.PI * 0.75, Math.PI * 1.95); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 镜片暗角 + 火光呼吸
+    const f = 0.6 + 0.4 * Math.sin(now * 0.006);
+    if (disaster) {
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      glow(ctx, cx, cy - 40, R, [236, 96, 44], 0.14 * f);
+      ctx.restore();
+    }
+    const vig = ctx.createRadialGradient(cx, cy, R * 0.45, cx, cy, R - 4);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(0.75, 'rgba(6,4,4,0.28)');
+    vig.addColorStop(1, 'rgba(3,2,2,0.92)');
+    ctx.fillStyle = vig; ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, 7); ctx.fill();
+    ctx.restore();
+
+    // 黄铜镜圈
+    ctx.strokeStyle = '#b18c4e'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 3, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#3a2b16'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+
   /* ---------------- 主入口 ---------------- */
   function render(ctx, state, env) {
     S = state;
@@ -1914,6 +2088,9 @@
       }
       drawLightning(ctx, now, weather);
       drawVignette(ctx, lit, disaster, ruin, weather);
+      if (env.peeking && S.build.boards >= 3) {
+        drawPeepholeView(ctx, now, disaster, ruin, env.zeds, env.zedCount, env.pressure, env.peekCenterX);
+      }
       // 设施文字标签由 DOM 层渲染（矢量、放大不模糊）；Canvas 只画悬停虚线框
       drawHoverHint(ctx, env, true);
       if (wet) {
