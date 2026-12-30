@@ -8,17 +8,9 @@
 
   const W = 900, H = 460;
   const RX = 175, RY = 155, RW = 550, RH = 275; // 小屋主体（交互坐标锚点，勿改）
-  const CALM_SRC = 'assets/room-calm.png';      // 灾变前：室内向外看，完好城市、黄昏微光
-  const BG_SRC = 'assets/room-ruin.png';        // 灾变后：同构图室内，窗外火海、血月、尸群
-  const calmImg = new Image();
-  const bgImg = new Image();
+  // 旧版 room-calm / room-ruin 已废弃：不再请求，避免打开时先闪旧主图再切剖面
+  const calmImg = null, bgImg = null;
   let calmReady = false, bgReady = false;
-  calmImg.onload = () => { calmReady = true; };
-  calmImg.onerror = () => { calmReady = false; };
-  bgImg.onload = () => { bgReady = true; };
-  bgImg.onerror = () => { bgReady = false; };
-  calmImg.src = CALM_SRC;
-  bgImg.src = BG_SRC;
   let S = null;
   let doorMax = 140, cap = 100, used = 0, ruin = 0, weather = 'clear', uiScale = 1;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -2405,16 +2397,19 @@
   // 四档写实门底图：敞开(0) / 半封(1) / 全封(2) / 加固(3)，同构图同光影，
   // 只把门扇区域换掉，室内家具与右侧室外带 100% 复用原底图，交叉淡入零漂移
   const CROSS_SRCS = [
-    'assets/cross-base.jpg?v=20261229m', 'assets/cross-door-1.jpg?v=20261229m',
-    'assets/cross-door-2.jpg?v=20261229m', 'assets/cross-door-3.jpg?v=20261229m'
+    'assets/cross-base.jpg?v=20261230h', 'assets/cross-door-1.jpg?v=20261230h',
+    'assets/cross-door-2.jpg?v=20261230h', 'assets/cross-door-3.jpg?v=20261230h'
   ];
   const crossImgs = CROSS_SRCS.map(() => new Image());
-  let crossReady = false;
-  crossImgs[0].onload = () => { crossReady = true; };
-  crossImgs[0].src = CROSS_SRCS[0];
-  for (let i = 1; i < CROSS_SRCS.length; i++) crossImgs[i].src = CROSS_SRCS[i];
+  let crossReady = false, crossLoaded = 0;
+  function crossOneDone() { if (++crossLoaded >= CROSS_SRCS.length) crossReady = true; }
+  crossImgs.forEach((img, i) => {
+    img.onload = crossOneDone;
+    img.onerror = crossOneDone; // 单张失败也放行，避免永远卡在占位
+    img.src = CROSS_SRCS[i];
+  });
   const crossImg = crossImgs[0]; // 室外带/猫眼镜片始终取原底图（右侧室外四档一致）
-  let doorFadeLv = 0, doorFadeFrom = 0, doorFadeStart = -1e9;
+  let doorFadeLv = 0, doorFadeFrom = 0, doorFadeStart = -1e9, crossFirstFrame = true;
 
   // 右侧室外带（断墙外侧）多边形，雨/火/尸/闪电严格裁在此，屋内绝不下雨
   const CROSS_OUT = [[622, 0], [900, 0], [900, 460], [648, 460], [640, 402], [630, 336], [624, 268], [622, 188], [622, 96]];
@@ -3097,7 +3092,11 @@
     const weatherV = env.weather || 'clear';
     const lv = S.build.boards;
     // 1) 剖面底图：按封堵等级交叉淡入对应写实门底图（其余区域四档完全一致）
-    if (lv !== doorFadeLv) {
+    // 首帧直接锁到存档等级，避免打开时从敞开(0级)淡入的闪动
+    if (crossFirstFrame) {
+      doorFadeLv = lv; doorFadeFrom = lv; doorFadeStart = -1e9;
+      crossFirstFrame = false;
+    } else if (lv !== doorFadeLv) {
       doorFadeFrom = doorFadeLv;
       doorFadeLv = lv;
       doorFadeStart = now;
@@ -3158,80 +3157,21 @@
       renderCross(ctx, state, env);
       return;
     }
-
-    if (calmReady || bgReady) {
-      const lv = S.build.boards;
-      drawBackdrop(ctx, lit, now, disaster, ruin, env.zeds, env.zedCount, env.pressure);
-      drawRain(ctx, now, weather, daylight, lv);
-      if (env.flash > 0.02) {
-        ctx.fillStyle = `rgba(224,90,82,${env.flash * 0.18})`;
-        ctx.fillRect(RX, RY, RW, RH);
-      }
-      drawLightning(ctx, now, weather, lv);
-      drawVignette(ctx, lit, disaster, ruin, weather, true);
-      if (env.peeking && lv >= 3) {
-        drawPeepholeView(ctx, now, disaster, ruin, env.zeds, env.zedCount, env.pressure, env.peekCenterX, weather);
-      }
-      // 设施文字标签由 DOM 层渲染（矢量、放大不模糊）；Canvas 只画悬停虚线框
-      drawHoverHint(ctx, env, true);
-      if (wet) {
-        ctx.save(); clipInterior(ctx);
-        ctx.fillStyle = weather === 'storm' ? 'rgba(18,28,44,0.07)' : 'rgba(30,42,58,0.04)';
-        ctx.fillRect(0, 0, W, H);
-        ctx.restore();
-      }
-      return;
-    }
-
-    drawSky(ctx, daylight, env.hour, now, disaster, ruin, weather);
-    drawSkyline(ctx, daylight, now, disaster, ruin);
-    drawInferno(ctx, now, disaster, ruin);
-    drawStreet(ctx, daylight, now, disaster, ruin);
-    drawAsh(ctx, now, daylight, disaster, ruin);
-    const full = [[0, 0, W, H]];
-    drawRain(ctx, now, weather, daylight, 0, full);
-    drawZombies(ctx, env.zeds, env.zedCount, daylight, now, S.phase, S.build.boards, ruin, env.pressure);
-    drawHouseShell(ctx, daylight, now, ruin);
-    drawWalls(ctx, ruin);
-    drawLighting(ctx, lit, S.build.lamp, now, daylight, weather);
-    drawWindow(ctx, 197, 220, 113, 90, 'left', lit, daylight, now);
-    drawWindow(ctx, 635, 220, 110, 90, 'right', lit, daylight, now);
-    drawDoor(ctx, 425, 300, 65, 110);
-
-    drawShelves(ctx);
-    drawGarden(ctx, lit, now);
-    drawStove(ctx, lit, now);
-    drawWorkbench(ctx);
-    drawPurifier(ctx, now);
-    drawGenerator(ctx, now, lit);
-    drawLamp(ctx, lit, now);
-    drawTraps(ctx, now);
-    drawEavesRain(ctx, now, weather);
-    if (lit) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      glow(ctx, 465, 268, 270, [255, 178, 90], 0.18);
-      ctx.restore();
-    }
-    if (env.flash > 0.02) {
-      ctx.fillStyle = `rgba(224,90,82,${env.flash * 0.18})`;
-      ctx.fillRect(RX, RY, RW, RH);
-    }
-    drawLightning(ctx, now, weather, 0, full);
-    drawVignette(ctx, lit, disaster, ruin, weather);
-    drawTags(ctx, lit);
-    drawHoverHint(ctx, env);
-    if (wet) {
-      // 雨雾柔化远景，进一步突出屋内暖光
-      ctx.fillStyle = weather === 'storm' ? 'rgba(18,28,44,0.08)' : 'rgba(30,42,58,0.05)';
-      ctx.fillRect(0, 0, W, H);
-    }
+    // 剖面图全部加载完成前只画深色占位，绝不闪旧主图
+    const pg = ctx.createLinearGradient(0, 0, 0, H);
+    pg.addColorStop(0, '#1a1716');
+    pg.addColorStop(1, '#0e0d0d');
+    ctx.fillStyle = pg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(220,196,168,0.35)';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('避难所场景加载中…', W / 2, H / 2);
   }
 
   // 供 DOM 标签层使用：返回已建成设施的文字标签（百分比坐标，放大不模糊）
   function backdropLabels(state) {
-    const spots = crossReady ? crossHotspots(state) : backdropHotspots(state);
-    return spots.filter(h => h.tag && h.built).map(h => ({
+    return crossHotspots(state).filter(h => h.tag && h.built).map(h => ({
       id: h.id, name: h.name, kind: h.kind,
       lv: state.build[h.id],
       x: (h.rect[0] + h.rect[2] / 2) / W * 100,
@@ -3239,10 +3179,10 @@
     }));
   }
 
-  // 对外暴露的点击热区：剖面模式优先
+  // 对外暴露的点击热区：剖面模式
   function sceneHotspots(state) {
-    return crossReady ? crossHotspots(state) : backdropHotspots(state);
+    return crossHotspots(state);
   }
 
-  window.Scene = { render, W, H, backdropHotspots: sceneHotspots, backdropLabels, backdropReady: () => crossReady || calmReady || bgReady };
+  window.Scene = { render, W, H, backdropHotspots: sceneHotspots, backdropLabels, backdropReady: () => crossReady };
 })();
