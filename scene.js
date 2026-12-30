@@ -2834,36 +2834,121 @@
         if (lit) glow(c, gx + gw / 2, gy - 30, 56, [160, 205, 122], 0.08);
       }
     }
-    // 炉灶：前景小铁炉 + 火光（暗铁质感，炉口暖红）
+    // 炉灶：红毯右侧地板靠前的铸铁柴火炉 + 汤锅 + 火光 + 蒸汽（与发电机拉开）
     if (b.stove > 0) {
-      const sx = 396, sy = 344;
+      const sx = 322, sy = 386, sw = 44, sh = 42;
+      const f = 0.72 + 0.28 * Math.sin(now * 0.014) + 0.08 * Math.sin(now * 0.037);
+      // 地面投影 + 火光映地
       c.fillStyle = 'rgba(0,0,0,0.55)';
-      c.beginPath(); c.ellipse(sx + 20, sy + 44, 25, 6, 0, 0, 7); c.fill();
-      const g = c.createLinearGradient(sx, sy, sx + 40, sy);
-      g.addColorStop(0, '#201c19'); g.addColorStop(0.45, '#3a322c'); g.addColorStop(1, '#181512');
-      c.fillStyle = g; c.fillRect(sx, sy, 40, 42);
-      c.strokeStyle = 'rgba(10,8,7,0.85)'; c.lineWidth = 1; c.strokeRect(sx, sy, 40, 42);
-      c.fillStyle = '#2b241e'; c.fillRect(sx + 12, sy - 6, 16, 6);
-      const f = 0.65 + 0.35 * Math.sin(now * 0.015);
-      c.fillStyle = `rgba(230,116,48,${0.62 * f})`;
-      c.beginPath(); c.ellipse(sx + 20, sy + 26, 8, 6, 0, 0, 7); c.fill();
-      glow(c, sx + 20, sy + 24, 30, [232, 116, 48], 0.18 * f);
-    }
-    // 发电机：墙根暗铁机组，Lv2 加消音器，开机时指示灯
-    if (b.generator > 0) {
-      const gx = 432, gy = 342;
-      c.fillStyle = 'rgba(0,0,0,0.55)';
-      c.beginPath(); c.ellipse(gx + 22, gy + 40, 27, 6, 0, 0, 7); c.fill();
-      const g = c.createLinearGradient(gx, gy, gx + 44, gy);
-      g.addColorStop(0, '#22292c'); g.addColorStop(0.45, '#39454a'); g.addColorStop(1, '#171c1e');
-      c.fillStyle = g; c.fillRect(gx, gy, 44, 36);
-      c.strokeStyle = 'rgba(10,14,16,0.85)'; c.lineWidth = 1; c.strokeRect(gx, gy, 44, 36);
-      c.fillStyle = 'rgba(220,230,235,0.08)'; c.fillRect(gx, gy, 44, 2);
-      if (b.generator >= 2) { c.fillStyle = '#2a3235'; c.fillRect(gx + 30, gy - 10, 10, 12); }
-      if (S.genOn && S.inv.fuel > 0) {
-        c.fillStyle = `rgba(120,210,132,${0.5 + 0.35 * Math.sin(now * 0.01)})`;
-        c.beginPath(); c.arc(gx + 8, gy + 8, 1.6, 0, 7); c.fill();
+      c.beginPath(); c.ellipse(sx + sw / 2, sy + sh + 3, 27, 6, 0, 0, 7); c.fill();
+      glow(c, sx + sw / 2, sy + sh + 1, 34, [232, 112, 46], 0.10 * f);
+      // 烟囱（炉体右后侧向上）
+      c.fillStyle = '#1b1714'; c.fillRect(sx + sw - 9, sy - 31, 7, 34);
+      c.fillStyle = 'rgba(255,180,110,0.08)'; c.fillRect(sx + sw - 9, sy - 31, 1.5, 34);
+      c.fillStyle = '#2a231d'; c.fillRect(sx + sw - 11, sy - 32, 11, 3);
+      // 炉体（铸铁箱体，侧面受光）
+      const bg = c.createLinearGradient(sx, sy, sx + sw, sy + sh);
+      bg.addColorStop(0, '#3a312a'); bg.addColorStop(0.5, '#28221d'); bg.addColorStop(1, '#161310');
+      c.fillStyle = bg; rr(c, sx, sy, sw, sh, 3); c.fill();
+      strokeRR(c, sx, sy, sw, sh, 3, 'rgba(10,8,7,0.9)', 1);
+      c.strokeStyle = 'rgba(12,10,8,0.7)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(sx + 3, sy + 5); c.lineTo(sx + sw - 3, sy + 5); c.stroke();
+      nail(c, sx + 4, sy + 7); nail(c, sx + sw - 4, sy + 7);
+      nail(c, sx + 4, sy + sh - 4); nail(c, sx + sw - 4, sy + sh - 4);
+      // 炉膛门（内透暖红火光 + 铁栅 + 把手）
+      const fx = sx + 9, fy = sy + 13, fw = 26, fh = 20;
+      c.fillStyle = '#120e0b'; rr(c, fx, fy, fw, fh, 2); c.fill();
+      const fg = c.createRadialGradient(fx + fw / 2, fy + fh * 0.75, 1, fx + fw / 2, fy + fh * 0.6, fw * 0.8);
+      fg.addColorStop(0, `rgba(255,170,70,${0.9 * f})`);
+      fg.addColorStop(0.55, `rgba(220,86,34,${0.75 * f})`);
+      fg.addColorStop(1, 'rgba(70,22,10,0.3)');
+      c.fillStyle = fg; rr(c, fx + 2, fy + 2, fw - 4, fh - 4, 1.5); c.fill();
+      c.strokeStyle = 'rgba(20,15,12,0.9)'; c.lineWidth = 1.6;
+      for (let i = 1; i <= 3; i++) { const gx = fx + (fw / 4) * i; c.beginPath(); c.moveTo(gx, fy + 2); c.lineTo(gx, fy + fh - 2); c.stroke(); }
+      strokeRR(c, fx, fy, fw, fh, 2, 'rgba(95,78,62,0.7)', 1);
+      c.fillStyle = '#7a6650'; c.fillRect(fx + fw - 3, fy + fh / 2 - 4, 2, 8);
+      glow(c, sx + sw / 2, sy + 24, 30, [232, 116, 48], 0.18 * f);
+      // 炉顶铁板 + 做旧铸铁汤锅
+      c.fillStyle = '#4a4038'; c.fillRect(sx - 2, sy - 3, sw + 4, 4);
+      c.fillStyle = 'rgba(255,190,120,0.10)'; c.fillRect(sx - 2, sy - 3, sw + 4, 1);
+      const px = sx + 6, py = sy - 16, pw = 28, ph = 14;
+      const pg = c.createLinearGradient(px, py, px + pw, py);
+      pg.addColorStop(0, '#2e3336'); pg.addColorStop(0.45, '#4b5357'); pg.addColorStop(1, '#1c2022');
+      c.fillStyle = pg; rr(c, px, py, pw, ph, 2); c.fill();
+      strokeRR(c, px, py, pw, ph, 2, 'rgba(12,14,16,0.85)', 1);
+      c.fillStyle = '#5c6569'; c.fillRect(px - 2, py - 2, pw + 4, 3);
+      c.fillStyle = '#3a4144'; c.beginPath(); c.ellipse(px + pw / 2, py - 3, 7, 2.5, 0, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,205,140,0.14)'; c.fillRect(px + 3, py + 1, 2, ph - 3);
+      // 蒸汽
+      for (let i = 0; i < 3; i++) {
+        const t = (now * 0.0006 + i * 0.33) % 1;
+        const wx = px + pw / 2 + Math.sin(t * 6 + i) * 4 + (i - 1) * 5;
+        const wy = py - 6 - t * 26;
+        c.fillStyle = `rgba(220,214,200,${0.12 * (1 - t)})`;
+        c.beginPath(); c.ellipse(wx, wy, 3 + t * 3, 2 + t * 2, 0, 0, 7); c.fill();
       }
+      // 铸铁支脚
+      c.fillStyle = '#14110e'; c.fillRect(sx + 3, sy + sh, 4, 4); c.fillRect(sx + sw - 7, sy + sh, 4, 4);
+    }
+    // 发电机：门框左墙根的老式汽油机组（散热栅/排气管/油箱/启动盘/仪表，Lv2 消音器，开机抖动冒烟）
+    if (b.generator > 0) {
+      const on = S.genOn && S.inv.fuel > 0;
+      const shake = on ? Math.sin(now * 0.09) * 0.45 : 0;
+      const gx = 408 + shake, gy = 356, gw = 42, gh = 36;
+      c.fillStyle = 'rgba(0,0,0,0.55)';
+      c.beginPath(); c.ellipse(gx + gw / 2, gy + gh + 4, 26, 6, 0, 0, 7); c.fill();
+      // 底座滑橇
+      c.fillStyle = '#1b2225'; c.fillRect(gx - 2, gy + gh, gw + 4, 4);
+      c.fillStyle = '#364247'; c.fillRect(gx, gy + gh - 2, 8, 6); c.fillRect(gx + gw - 8, gy + gh - 2, 8, 6);
+      // 排气管（右上竖直）
+      c.strokeStyle = '#2a3235'; c.lineWidth = 4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(gx + gw - 10, gy + 8); c.lineTo(gx + gw - 10, gy - 15); c.stroke();
+      c.strokeStyle = 'rgba(255,190,120,0.10)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(gx + gw - 11.5, gy + 6); c.lineTo(gx + gw - 11.5, gy - 14); c.stroke();
+      if (b.generator >= 2) {
+        c.fillStyle = '#242e31'; rr(c, gx + gw - 15, gy - 19, 11, 7, 2); c.fill();
+        strokeRR(c, gx + gw - 15, gy - 19, 11, 7, 2, 'rgba(10,14,16,0.9)', 1);
+      }
+      // 开机排烟
+      if (on) {
+        for (let i = 0; i < 3; i++) {
+          const t = (now * 0.0008 + i * 0.34) % 1;
+          const wx = gx + gw - 10 - t * 10 + Math.sin(t * 5 + i) * 2;
+          const wy = gy - (b.generator >= 2 ? 20 : 16) - t * 22;
+          c.fillStyle = `rgba(150,158,162,${0.13 * (1 - t)})`;
+          c.beginPath(); c.ellipse(wx, wy, 2.5 + t * 3, 2 + t * 2, 0, 0, 7); c.fill();
+        }
+      }
+      // 机身（做旧军绿/青灰金属箱体）
+      const gg = c.createLinearGradient(gx, gy, gx + gw, gy + gh);
+      gg.addColorStop(0, '#3b4649'); gg.addColorStop(0.45, '#2a3437'); gg.addColorStop(1, '#161d1f');
+      c.fillStyle = gg; rr(c, gx, gy, gw, gh, 3); c.fill();
+      strokeRR(c, gx, gy, gw, gh, 3, 'rgba(10,14,16,0.9)', 1);
+      c.fillStyle = 'rgba(255,196,130,0.09)'; c.fillRect(gx, gy, gw, 1.5);
+      // 散热格栅
+      for (let i = 0; i < 5; i++) {
+        c.fillStyle = 'rgba(10,14,16,0.75)'; c.fillRect(gx + 4 + i * 3.5, gy + 7, 2, gh - 14);
+        c.fillStyle = 'rgba(150,168,172,0.10)'; c.fillRect(gx + 4 + i * 3.5, gy + 7, 0.8, gh - 14);
+      }
+      // 圆形拉绳启动盘（开机时缓慢转动）
+      const cx = gx + 28, cy = gy + 20, cr = 8;
+      c.fillStyle = '#1c2427'; c.beginPath(); c.arc(cx, cy, cr, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(120,136,140,0.45)'; c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, cr, 0, 7); c.stroke();
+      c.strokeStyle = 'rgba(90,104,108,0.5)'; c.lineWidth = 0.8;
+      for (let a = 0; a < 6; a++) {
+        const an = a * Math.PI / 3 + (on ? now * 0.004 : 0);
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(an) * (cr - 1), cy + Math.sin(an) * (cr - 1)); c.stroke();
+      }
+      c.fillStyle = '#556266'; c.beginPath(); c.arc(cx, cy, 2, 0, 7); c.fill();
+      // 顶部小油箱 + 加油盖
+      c.fillStyle = '#334044'; rr(c, gx + 4, gy - 6, 18, 7, 2); c.fill();
+      c.fillStyle = '#5a686c'; c.fillRect(gx + 18, gy - 8, 4, 3);
+      // 控制面板：仪表 + 指示灯
+      c.fillStyle = '#1a2225'; rr(c, gx + gw - 13, gy + 4, 10, 10, 1.5); c.fill();
+      c.fillStyle = 'rgba(190,205,208,0.30)'; c.beginPath(); c.arc(gx + gw - 8, gy + 8, 2.5, 0, 7); c.fill();
+      c.fillStyle = on ? `rgba(120,215,132,${0.55 + 0.35 * Math.sin(now * 0.01)})` : 'rgba(150,60,55,0.5)';
+      c.beginPath(); c.arc(gx + gw - 8, gy + 12, 1.5, 0, 7); c.fill();
+      nail(c, gx + 2, gy + 2); nail(c, gx + gw - 2, gy + 2);
     }
     // 警戒陷阱：门前地板细铁丝与铁蒺藜
     if (b.traps > 0) {
@@ -2991,11 +3076,11 @@
     const b = state.build;
     const spots = [
       { id: 'workbench', name: '工作台', rect: [108, 300, 130, 122], built: b.workbench > 0, kind: 'craft', tag: true },
-      { id: 'stove',     name: '炉灶',   rect: [388, 336, 56, 58],   built: b.stove > 0, kind: 'craft', tag: true },
+      { id: 'stove',     name: '炉灶',   rect: [312, 356, 64, 76],   built: b.stove > 0, kind: 'craft', tag: true },
       { id: 'shelves',   name: '储物货架', rect: [178, 180, 92, 158], built: b.shelves > 0, kind: 'build', tag: true },
       { id: 'purifier',  name: '净水器', rect: [300, 296, 36, 58],   built: b.purifier > 0, kind: 'build', tag: true },
       { id: 'garden',    name: '种植箱', rect: [104, 384, 144, 62],  built: b.garden > 0, kind: 'build', tag: true },
-      { id: 'generator', name: '发电机', rect: [424, 338, 54, 48],   built: b.generator > 0, kind: 'gen', tag: true },
+      { id: 'generator', name: '发电机', rect: [402, 336, 52, 62],   built: b.generator > 0, kind: 'gen', tag: true },
       { id: 'boards',    name: '门窗加固', rect: [456, 90, 168, 250], built: b.boards > 0, kind: 'build', tag: false, stage: CROSS_STAGES[b.boards] || '敞开' },
       { id: 'traps',     name: '警戒陷阱', rect: [398, 404, 146, 40], built: b.traps > 0, kind: 'build', tag: false }
     ];
