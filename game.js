@@ -1273,9 +1273,9 @@
 
   function rest() {
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    busyAction('闭眼歇一会儿', 120, () => {
+    busyAction('闭眼歇一会儿', 40, () => {
       S.vitals.energy = clamp(S.vitals.energy + 45, 0, 100);
-      log('靠在椅子上眯了两小时，体力回来了些。');
+      log('靠在椅子上眯了会儿，体力回来了些。');
     });
   }
 
@@ -1460,7 +1460,7 @@
       { id: 'molotov',  label: '扔燃烧瓶', cost: '焰1', cond: S.inv.molotov > 0 && S.phase === 'disaster', fn: () => consume('molotov') },
       { id: 'gen',      label: S.genOn ? '关发电机' : '开发电机', cost: S.build.generator ? (S.genOn ? '运转中' : '耗油') : '未安装', cond: S.build.generator > 0, on: S.genOn, fn: toggleGen },
       { id: 'repair',   label: '抢修门窗', cost: '木2 铁1', cond: S.doorHP < doorMaxHP() - 1, fn: repair },
-      { id: 'rest',     label: '休息',   cost: '120分钟', cond: true, fn: rest }
+      { id: 'rest',     label: '休息',   cost: '40分钟', cond: true, fn: rest }
     ];
     const html = buttons.map(b =>
       `<button class="qbtn ${b.on ? 'on' : ''}" data-q="${b.id}" ${b.cond ? '' : 'disabled'}>${b.label}<span class="qcost">${b.cost}</span></button>`
