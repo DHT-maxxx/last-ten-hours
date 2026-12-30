@@ -155,7 +155,7 @@ const BUILDINGS = [
 
 /* 合成配方 */
 const RECIPES = [
-  { id: 'parts',   name: '拆解再造零件', out: { parts: 2 },  cost: { metal: 4, wood: 2 }, time: 20, desc: '把废料和木料拆成能用的零件。' },
+  { id: 'parts',   name: '拆解再造零件', out: { parts: 3 },  cost: { metal: 1, wood: 4 }, time: 20, desc: '拆下旧木料、凑点废铁，拼出能用的零件。守门「零件加固」、修发电机、做电池都要靠它，灾变后没法采购时尤其顶用。' },
   { id: 'battery', name: '手工电池',     out: { battery: 1 }, cost: { metal: 1, parts: 1, fuel: 1 }, time: 25, desc: '给灯和电台续命。' },
   { id: 'soup',    name: '炖一锅热汤',   out: { soup: 2 },   cost: { veg: 2, water: 2, fuel: 1 }, time: 25, req: { stove: 1 }, desc: '蔬菜、清水与一点火，是末世最奢侈的东西。' },
   { id: 'molotov', name: '燃烧瓶',       out: { molotov: 1 }, cost: { fuel: 2, metal: 1 }, time: 15, desc: '尸潮压上来时，往窗外扔一只。' },

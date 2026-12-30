@@ -595,7 +595,8 @@
       fire:   () => S.inv.molotov >= 1,
       lamp:   () => lampOn() && S.inv.fuel >= 0.2,
       brace:  () => S.vitals.energy >= 3,
-      ally:   () => !!S.survivor
+      ally:   () => !!S.survivor,
+      gear:   () => S.inv.parts >= 1
     };
     defenseCool = 320;
     renderDefenseActions();
@@ -627,7 +628,8 @@
       { id: 'fire',   icon: '🔥', name: '投燃烧瓶', hint: '焰1 · 抵御+42 · 尸压-12' },
       { id: 'lamp',   icon: '💡', name: '举灯晃眼', hint: '油少许 · 抵御+12 · 士气+3' },
       { id: 'brace',  icon: '🧱', name: '死顶门板', hint: '不耗物资 · 抵御+9 · 耗体力' },
-      { id: 'ally',   icon: '🛠', name: '喊陈默搭手', hint: '抵御+20 · 不耗物资' }
+      { id: 'ally',   icon: '🛠', name: '喊陈默搭手', hint: '抵御+20 · 不耗物资' },
+      { id: 'gear',   icon: '⚙', name: '零件加固', hint: '件1 · 抵御+34 · 修门+10' }
     ];
     wrap.innerHTML = acts.map(a =>
       `<button class="def-btn" data-def="${a.id}">
@@ -674,6 +676,9 @@
       msg = '你用肩膀死死顶住门板，木屑扎进手心。'; SFX.hammer();
     } else if (id === 'ally' && S.survivor) {
       d.guard += 20; msg = '陈默抄起撬棍顶上来，两个人一起把门抵住！'; SFX.defend();
+    } else if (id === 'gear') {
+      S.inv.parts -= 1; d.guard += 34; S.doorHP = Math.min(doorMaxHP(), S.doorHP + 10);
+      msg = '拿备用零件把门闩和铰链重新铆紧，门结实了一大截！'; SFX.hammer();
     }
     if (!msg) return;
     d.lastAt[id] = now;
