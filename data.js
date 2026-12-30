@@ -199,3 +199,81 @@ const AMBIENT_LINES = [
   '隔壁 unit 的门被挠了几下，挠着挠着就没了动静。',
   '闹钟还在走。滴答、滴答，提醒你离黎明又近了一点。'
 ];
+
+/* ============================================================
+   玩法深化配置（v2）：守门 / 外出搜刮 / 生存目标 / 幸存者 / 多结局
+   ============================================================ */
+
+/* 灾变后白天外出搜刮地点：风险与收益成正比，每次出去都要权衡 */
+const SCOUT_LOCATIONS = [
+  {
+    id: 'sc_market', name: '连锁超市废墟', icon: '超', risk: 1, time: 60, energy: 12,
+    desc: '离得近、地形熟，货架底下还压着些没被翻走的罐头和水。',
+    haul: { food: [2, 5], water: [1, 4] }, noise: 4
+  },
+  {
+    id: 'sc_gas', name: '城西加油站', icon: '油', risk: 2, time: 80, energy: 16,
+    desc: '仓库里还有桶装燃料和电池，可空旷地带最容易撞上游荡的尸群。',
+    haul: { fuel: [2, 4], battery: [0, 2], metal: [1, 3] }, noise: 8
+  },
+  {
+    id: 'sc_pharmacy', name: '街角药店', icon: '药', risk: 2, time: 75, energy: 14,
+    desc: '药柜被砸开过，但里间库房也许还留着几盒没过期的药。',
+    haul: { meds: [1, 3], water: [1, 2] }, noise: 6
+  },
+  {
+    id: 'sc_electronics', name: '电子城后仓', icon: '电', risk: 3, time: 100, energy: 20,
+    desc: '零件与金属最全，也是整片街区尸群最密的地方，去一趟得赌命。',
+    haul: { parts: [2, 5], metal: [3, 6], battery: [1, 2] }, noise: 12
+  }
+];
+
+/* 生存目标：达成即一次性领奖，给每个阶段一个明确的小奔头 */
+const GOALS = [
+  { id: 'g_board2',  name: '把门钉死',     hint: '门窗加固升到 Lv.2',      check: s => s.build.boards >= 2, reward: { morale: 8 },   rtext: '士气 +8' },
+  { id: 'g_soup',    name: '好好吃顿饭',   hint: '喝上一碗热汤',            check: s => (s.flags.ateSoup || 0) > 0, reward: { morale: 6 }, rtext: '士气 +6' },
+  { id: 'g_veg',     name: '屋里有绿意',   hint: '收获第一茬自种鲜菜',      check: s => (s.flags.gotVeg || 0) > 0, reward: { morale: 8, water: 2 }, rtext: '士气 +8、水 +2' },
+  { id: 'g_clean',   name: '安稳的一夜',   hint: '守住一夜且没有破门',      check: s => (s.flags.cleanNight || 0) > 0, reward: { morale: 10 }, rtext: '士气 +10' },
+  { id: 'g_scout',   name: '敢出门的人',   hint: '灾变后外出搜刮一次',      check: s => (s.flags.scouts || 0) > 0, reward: { morale: 5 }, rtext: '士气 +5' },
+  { id: 'g_molotov', name: '留一手',       hint: '手里攒够 2 只燃烧瓶',     check: s => (s.inv.molotov || 0) >= 2, reward: { metal: 2 }, rtext: '金属 +2' },
+  { id: 'g_surv',    name: '不再是一个人', hint: '收留一名幸存者',          check: s => !!s.survivor, reward: { morale: 12 }, rtext: '士气 +12' },
+  { id: 'g_board3',  name: '铁门堡垒',     hint: '门窗加固冲到满级 Lv.3',   check: s => s.build.boards >= 3, reward: { morale: 10 }, rtext: '士气 +10' },
+  { id: 'g_radio',   name: '北岭的回音',   hint: '接通并解码北岭信号 3 次', check: s => (s.radioChain || 0) >= 3, reward: { morale: 10 }, rtext: '士气 +10' }
+];
+
+/* 可收留的幸存者 */
+const SURVIVOR = {
+  name: '陈默', role: '电网技工',
+  desc: '半路收留的技工，话不多，手上却有劲儿。他帮你看门、顺手修修补补，但每天要分走一份口粮和水。',
+  perk: '尸压 -8 · 发电机噪音减半 · 每隔一阵自动抢修门窗',
+  upkeep: { food: 1, water: 1 }
+};
+
+/* 多结局：按玩家这一世的抉择挑一个，给「再活一次」一个奔头 */
+const ENDINGS = [
+  {
+    id: 'northridge', title: '北岭的回音',
+    cond: s => (s.radioChain || 0) >= 3 && !!s.survivor,
+    text: '救援队循着北岭的坐标找来时，门口站着两个人。陈默把工具包往肩上一甩，回头看了你一眼：「走吧，这回不回来了。」<br>这一次，你不是独自熬到天亮的。'
+  },
+  {
+    id: 'together', title: '并肩的黎明',
+    cond: s => !!s.survivor,
+    text: '直升机掠过楼顶，陈默先替你把灯拧灭，又扶着门框往楼上望。「活下来了，」他难得笑了一下。<br>屋里那盏灯亮了七天，也照着两个人。'
+  },
+  {
+    id: 'scarred', title: '伤痕累累的黎明',
+    cond: s => (s.flags.breached || 0) >= 3,
+    text: '门上密密麻麻全是抓痕，好几块木板换过三四遍。你靠着墙，听着螺旋桨一点点逼近，手还在抖。<br>活下来了——虽然这屋子几乎被撕开过太多次。'
+  },
+  {
+    id: 'reborn', title: '轮回的黎明',
+    cond: s => (s.deaths || 0) >= 3,
+    text: '你死过太多次，久到背得出每一夜的钟声。可这一回，日历终于翻过了第七天。<br>时间倒流的那一端，第一次不用再重来。'
+  },
+  {
+    id: 'alone', title: '孤灯黎明',
+    cond: () => true,
+    text: '第七天清晨，地平线上传来螺旋桨的声音。你没开过门，也没让任何人进来。<br>窗外仍是游荡的尸群，屋里有菜、有汤，还有一盏始终亮着的灯——和你自己。'
+  }
+];

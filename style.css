@@ -597,6 +597,49 @@ body[data-phase="disaster"] .scene-caption {
 }
 .milestone-stats b { color: var(--amber); font-family: var(--mono); }
 
+/* 风险标签 */
+.tag.good { color: var(--green); border-color: rgba(109,201,124,.4); }
+.tag.danger { color: var(--red); border-color: rgba(232,82,74,.45); }
+
+/* 限时守门交互 */
+.modal-card.defense { border-color: rgba(232,82,74,.6); box-shadow: 0 24px 70px rgba(0,0,0,.85), 0 0 46px rgba(232,82,74,.18); animation: milestoneIn .3s ease-out; }
+.modal-card.defense .def-title { color: var(--red); text-shadow: 0 0 16px rgba(232,82,74,.4); }
+.def-meter { margin-top: 14px; }
+.def-meter-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+.def-meter-top span:last-child { font-family: var(--mono); color: var(--amber); }
+.def-track { height: 12px; border-radius: 6px; background: #10141c; border: 1px solid var(--line); overflow: hidden; }
+.def-fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #c97c2a, #f5ad52); transition: width .12s linear; }
+.def-timer { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 11px; color: var(--muted); }
+.def-timer b { font-family: var(--mono); color: var(--red); min-width: 40px; text-align: right; }
+.def-timer-track { flex: 1; height: 5px; border-radius: 3px; background: #10141c; overflow: hidden; }
+.def-timer-fill { height: 100%; width: 100%; background: var(--red); transition: width .08s linear; }
+.def-feedback { margin-top: 10px; font-size: 12px; color: var(--amber); min-height: 18px; }
+.def-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.def-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 9px 11px; border-radius: 6px; text-align: left;
+  background: rgba(245,173,82,.09); border: 1px solid var(--line);
+  color: var(--text); cursor: pointer; transition: background .12s, border-color .12s, transform .08s;
+}
+.def-btn:hover:not(:disabled) { background: rgba(245,173,82,.2); border-color: var(--amber-deep); transform: translateY(-1px); }
+.def-btn:active:not(:disabled) { transform: scale(.97); }
+.def-btn:disabled { opacity: .35; cursor: not-allowed; }
+.def-btn.cooling { opacity: .55; }
+.def-ico { font-size: 17px; line-height: 1; }
+.def-name { font-size: 12px; font-weight: 600; }
+.def-hint { font-size: 9px; color: var(--muted); font-family: var(--mono); }
+@media (max-width: 520px) { .def-actions { grid-template-columns: 1fr; } }
+
+/* 生存目标清单 */
+.goal-row { display: flex; align-items: baseline; gap: 7px; padding: 5px 0; font-size: 10px; border-bottom: 1px solid var(--line-soft); }
+.goal-row:last-child { border-bottom: 0; }
+.goal-mark { color: var(--dim); font-family: var(--mono); flex: none; }
+.goal-row.done .goal-mark { color: var(--green); }
+.goal-row.done .goal-name { color: var(--muted); text-decoration: line-through; }
+.goal-name { color: var(--text); font-weight: 600; flex: none; }
+.goal-hint { color: var(--dim); margin-left: auto; text-align: right; }
+.modal-card .goal-row { font-size: 12px; padding: 7px 0; }
+
 @media (max-width: 1080px) {
   .vitals { grid-template-columns: repeat(3, 1fr); }
   .stage { grid-template-columns: 1fr; }

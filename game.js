@@ -23,6 +23,8 @@
   let lastQuickHTML = '';
   let modalLocked = false;   // 事件/里程碑弹窗：暂停时间且不允许点遮罩关闭
   let prevSpeed = 1;
+  let activeDefense = null;  // 限时守门交互的运行时状态（不进存档）
+  let defTimer = null;
 
   /* -------------------- 工具 -------------------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -79,7 +81,11 @@
     victory() { [392, 494, 587, 784].forEach((f, i) => tone(f, 1.1, 'sine', 0.08, i * 0.18)); },
     die()    { tone(180, 1.1, 'sawtooth', 0.12, 0, 48); noise(0.6, 0.1, 0.05); },
     lowMorale() { tone(78, 0.38, 'sine', 0.14, 0, 50); tone(70, 0.42, 'sine', 0.12, 0.45, 44); noise(0.45, 0.05, 0.15); },
-    loot() { tone(587, 0.12, 'triangle', 0.055, 0); tone(784, 0.18, 'triangle', 0.055, 0.09); }
+    loot() { tone(587, 0.12, 'triangle', 0.055, 0); tone(784, 0.18, 'triangle', 0.055, 0.09); },
+    hammer() { tone(190, 0.09, 'square', 0.09, 0, 90); noise(0.08, 0.08); },
+    fire()   { noise(0.32, 0.13); tone(260, 0.24, 'sawtooth', 0.06, 0, 90); },
+    defend() { tone(330, 0.14, 'triangle', 0.07, 0); tone(440, 0.2, 'triangle', 0.07, 0.08); },
+    goal()   { [523, 659, 784].forEach((f, i) => tone(f, 0.28, 'sine', 0.06, i * 0.09)); }
   };
   function flashScreen(kind) {
     const el = $('alert-flash');
@@ -258,6 +264,7 @@
     }
   }
   function newGame(meta) {
+    clearInterval(defTimer); defTimer = null; activeDefense = null;
     const m = meta || { deaths: 0, extraNotes: [], bonusCash: 0 };
     const inv = {};
     for (const k of MATERIAL_KEYS) inv[k] = 0;
@@ -289,11 +296,16 @@
       weather: { type: 'clear', until: rnd(70, 130) },
       busy: null,
       logs: [],
-      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false, lastBreachAt: -9999 },
+      flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false, lastBreachAt: -9999,
+        ateSoup: 0, gotVeg: 0, cleanNight: 0, scouts: 0, scoutDay: 0, scavCount: 0, lastDefenseAt: -9999, nextDefenseAt: PREP_MINUTES + 480, survivorUpkeepDay: 0 },
       warns: {},
       // 灾变期节奏：周期性抉择事件 + 每日清晨里程碑
       event: { nextAt: PREP_MINUTES + 300, lastId: null, count: 0 },
       stats: { peakPressure: 0, nightPeak: 0, nightBreaches: 0, lastMilestone: 0, lastEventId: null },
+      // v2 玩法深化：幸存者、电台线索、生存目标
+      survivor: null,
+      radioChain: 0,
+      goalsDone: [],
       tab: 'shop'
     };
 
@@ -399,6 +411,7 @@
         if (S.inv.water >= 1 && usedCap() - 1 + yieldVeg <= capacity()) {
           S.inv.water -= 1;
           S.inv.veg += yieldVeg;
+          S.flags.gotVeg = (S.flags.gotVeg || 0) + 1;
           lootPopup('种植箱收获', [{ item: 'veg', n: yieldVeg }]);
           log(`种植箱收获鲜菜 ×${yieldVeg}。`, 'good');
         } else if (S.inv.water < 1) {
@@ -423,7 +436,8 @@
 
     // 灾变后：尸群与门窗、周期性抉择事件、每夜里程碑
     if (S.phase === 'disaster') {
-      hordeTick(step);
+      const hd = hordeTick(step);
+      survivorTick(step);
       // 空窗氛围播报：每隔 3~5 游戏小时给一句环境描写，让「没事干等」不空转（纯文案）
       if (S.flags.nextAmbientAt === undefined) S.flags.nextAmbientAt = S.time + 180;
       if (S.time >= S.flags.nextAmbientAt) {
@@ -431,10 +445,18 @@
         log(AMBIENT_LINES[Math.floor(Math.random() * AMBIENT_LINES.length)], 'info');
       }
       if (!modalLocked) {
-        checkMilestone();
-        checkEvent();
-        checkNoteUnlock();
+        checkGoals();
+        // 尸潮压境时触发限时守门交互（把纯数值掉血变成主动攻防）
+        if (maybeTriggerDefense(hd)) {
+          // 守门弹窗已接管，暂停后续弹窗与推进
+        } else {
+          checkMilestone();
+          checkEvent();
+          checkNoteUnlock();
+        }
       }
+    } else if (S.phase === 'prep') {
+      checkGoals();
     }
 
     // 结局（胜利只触发一次，点「继续无尽生存」后不再重复弹窗）
@@ -471,33 +493,35 @@
     const nightIndex = Math.floor(after / 1440);
 
     // 第 3 / 5 / 7 夜尸潮高峰 + 后期每夜持续加压，让 7 天里张力不断爬升
-    let wave = 0;
+    let wave = 0, bigWave = false;
     if (night && hour >= 20 && hour < 24) {
       if (nightIndex >= 2 && !S.flags.wave3) {
         S.flags.wave3 = true;
-        wave += 16;
+        wave += 22; bigWave = true;
         log('【尸潮】第三夜，北面涌来一大群尸群，撞得窗框嗡嗡作响！', 'warn');
         flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 4 && !S.flags.wave5) {
         S.flags.wave5 = true;
-        wave += 28;
+        wave += 36; bigWave = true;
         log('【尸潮】第五夜，有史以来最大的一波尸潮压到了门外！', 'warn');
         flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 6 && !S.flags.wave7) {
         S.flags.wave7 = true;
-        wave += 40;
+        wave += 55; bigWave = true;
         log('【尸潮】第七夜，黎明前最后的尸群疯了一样扑向小屋！守住这一夜！', 'warn');
         flashScreen('wave'); SFX.wave();
       }
-      if (nightIndex >= 2) wave += 4 + Math.min(16, nightIndex * 3);
+      if (nightIndex >= 2) wave += 5 + Math.min(24, nightIndex * 4);
     }
 
-    const noise = (S.genOn ? (S.build.generator >= 2 ? 3 : 6) : 0) + 3;
-    // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧，白天可喘息回耐久
-    const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(20, (nightIndex - 1) * 4)) : 0;
-    const target = clamp(8 + days * 8 + nightBonus + noise + wave - trapsDefense(), 0, 125);
+    let noise = (S.genOn ? (S.build.generator >= 2 ? 3 : 6) : 0) + 3;
+    if (S.survivor) noise = Math.ceil(noise * 0.5); // 陈默把发电机哄得轻了些
+    const survRelief = S.survivor ? 8 : 0;
+    // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧；第 5/7 夜会压过满防御，逼你亲手守门
+    const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(30, (nightIndex - 1) * 5)) : 0;
+    const target = clamp(8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief, 0, 145);
     S.pressure += (target - S.pressure) * Math.min(1, 0.012 * step);
     S.stats.peakPressure = Math.max(S.stats.peakPressure, S.pressure);
     S.stats.nightPeak = Math.max(S.stats.nightPeak, S.pressure);
@@ -511,6 +535,7 @@
     } else if (S.doorHP < doorMaxHP()) {
       S.doorHP = Math.min(doorMaxHP(), S.doorHP + 0.06 * step);
     }
+    return { wave, bigWave, night, nightIndex, overflow, defense };
   }
 
   function breach() {
@@ -532,6 +557,235 @@
     flashScreen('breach'); SFX.breach();
   }
 
+  /* -------------------- 限时守门交互（灾变后主动攻防） -------------------- */
+  function maybeTriggerDefense(hd) {
+    if (!hd || !hd.night || S.phase !== 'disaster' || activeDefense) return false;
+    if (S.time < PREP_MINUTES + 240) return false; // 第一夜前段留给上手
+    const cooldownOK = S.time >= (S.flags.nextDefenseAt || 0);
+    const pressureHigh = S.pressure >= hd.defense - 6;
+    if (!cooldownOK || (!hd.bigWave && !pressureHigh)) return false;
+    startDefense(hd);
+    return true;
+  }
+
+  function startDefense(hd) {
+    const threat = clamp(Math.round(22 + hd.wave * 1.1 + hd.nightIndex * 6 + S.pressure * 0.24), 24, 115);
+    activeDefense = {
+      threat, guard: 0, duration: 12.0, left: 12.0,
+      lastAt: {}, flash: '', ended: false
+    };
+    prevSpeed = S.speed;
+    S.speed = 0;
+    modalLocked = true;
+    const label = hd.bigWave ? '大尸潮压门！' : '尸群撞门！';
+    showModal(`
+      <div class="evt-icon">🪓</div>
+      <h2 class="def-title">${label}守住这一波</h2>
+      <p class="quote">门外的东西越聚越多，木头在咯吱作响。<b>在倒计时结束前把「抵御」推满</b>，门就还守得住。</p>
+      <div class="def-meter">
+        <div class="def-meter-top"><span>抵御进度</span><span id="def-guard-txt">0 / ${threat}</span></div>
+        <div class="def-track"><div class="def-fill" id="def-fill"></div></div>
+      </div>
+      <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="def-timer-fill"></div></div><b id="def-left-txt">12.0s</b></div>
+      <div class="def-feedback" id="def-feedback">抄起家伙，别让它撞开！</div>
+      <div class="def-actions" id="def-actions"></div>
+    `, 'defense');
+    defenseActConds = {
+      hammer: () => S.inv.wood >= 1,
+      fire:   () => S.inv.molotov >= 1,
+      lamp:   () => lampOn() && S.inv.fuel >= 0.2,
+      brace:  () => S.vitals.energy >= 3,
+      ally:   () => !!S.survivor
+    };
+    defenseCool = 320;
+    renderDefenseActions();
+    defenseRender();
+    SFX.wave();
+    flashScreen('wave');
+    let last = performance.now();
+    clearInterval(defTimer);
+    defTimer = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      if (!activeDefense || activeDefense.ended) { clearInterval(defTimer); return; }
+      activeDefense.left -= dt;
+      defenseRender();
+      refreshDefenseActions(now);
+      if (activeDefense.left <= 0 || activeDefense.guard >= activeDefense.threat) finishDefense();
+    }, 60);
+  }
+
+  let defenseActConds = {};
+  let defenseCool = 320;
+
+  function renderDefenseActions() {
+    const wrap = $('def-actions');
+    if (!wrap) return;
+    const acts = [
+      { id: 'hammer', icon: '🔨', name: '补钉木板', hint: '木1 · 抵御+18 · 修门+4' },
+      { id: 'fire',   icon: '🔥', name: '投燃烧瓶', hint: '焰1 · 抵御+42 · 尸压-12' },
+      { id: 'lamp',   icon: '💡', name: '举灯晃眼', hint: '油少许 · 抵御+12 · 士气+3' },
+      { id: 'brace',  icon: '🧱', name: '死顶门板', hint: '不耗物资 · 抵御+9 · 耗体力' },
+      { id: 'ally',   icon: '🛠', name: '喊陈默搭手', hint: '抵御+20 · 不耗物资' }
+    ];
+    wrap.innerHTML = acts.map(a =>
+      `<button class="def-btn" data-def="${a.id}">
+        <span class="def-ico">${a.icon}</span><span class="def-name">${a.name}</span><span class="def-hint">${a.hint}</span>
+      </button>`
+    ).join('');
+    wrap.querySelectorAll('[data-def]').forEach(btn => {
+      btn.onclick = () => defenseDo(btn.dataset.def);
+    });
+    refreshDefenseActions(performance.now());
+  }
+
+  // 只更新按钮的 disabled / cooling 状态，不重建 DOM，保证快速连点不被吞
+  function refreshDefenseActions(now) {
+    const wrap = $('def-actions');
+    if (!wrap || !activeDefense) return;
+    wrap.querySelectorAll('[data-def]').forEach(btn => {
+      const id = btn.dataset.def;
+      const cond = defenseActConds[id];
+      const cooling = activeDefense.lastAt[id] && (now - activeDefense.lastAt[id] < defenseCool);
+      btn.disabled = !(cond && cond());
+      btn.classList.toggle('cooling', !!cooling);
+    });
+  }
+
+  function defenseDo(id) {
+    const d = activeDefense;
+    if (!d || d.ended) return;
+    const now = performance.now();
+    if (d.lastAt[id] && now - d.lastAt[id] < defenseCool) return;
+    const fb = $('def-feedback');
+    let msg = '';
+    if (id === 'hammer') {
+      S.inv.wood -= 1; d.guard += 18; S.doorHP = Math.min(doorMaxHP(), S.doorHP + 4);
+      msg = '又钉死一块厚木板，门框稳住了！'; SFX.hammer();
+    } else if (id === 'fire') {
+      S.inv.molotov -= 1; d.guard += 42; S.pressure = clamp(S.pressure - 12, 0, 125);
+      msg = '火光腾起，最前面那一片影子被逼退了！'; SFX.fire(); flashScreen('wave');
+    } else if (id === 'lamp') {
+      S.inv.fuel = Math.max(0, S.inv.fuel - 0.15); d.guard += 12; S.vitals.morale = clamp(S.vitals.morale + 3, 0, 100);
+      msg = '橘黄的灯影晃过门缝，尸群迟疑了一下。'; SFX.defend();
+    } else if (id === 'brace') {
+      S.vitals.energy = clamp(S.vitals.energy - 3, 0, 100); d.guard += 9;
+      msg = '你用肩膀死死顶住门板，木屑扎进手心。'; SFX.hammer();
+    } else if (id === 'ally' && S.survivor) {
+      d.guard += 20; msg = '陈默抄起撬棍顶上来，两个人一起把门抵住！'; SFX.defend();
+    }
+    if (!msg) return;
+    d.lastAt[id] = now;
+    if (fb) fb.textContent = msg;
+    refreshDefenseActions(now);
+    defenseRender();
+    renderVitals();
+    if (d.guard >= d.threat) finishDefense();
+  }
+
+  function defenseRender() {
+    const d = activeDefense;
+    if (!d) return;
+    const pct = clamp(d.guard / d.threat * 100, 0, 100);
+    const fill = $('def-fill'), gtxt = $('def-guard-txt');
+    if (fill) fill.style.width = pct + '%';
+    if (gtxt) gtxt.textContent = `${Math.round(d.guard)} / ${d.threat}`;
+    const tf = $('def-timer-fill'), lt = $('def-left-txt');
+    if (tf) tf.style.width = clamp(d.left / d.duration * 100, 0, 100) + '%';
+    if (lt) lt.textContent = Math.max(0, d.left).toFixed(1) + 's';
+  }
+
+  function finishDefense() {
+    const d = activeDefense;
+    if (!d || d.ended) return;
+    d.ended = true;
+    clearInterval(defTimer); defTimer = null;
+    const ratio = clamp(d.guard / d.threat, 0, 1.4);
+    let title, text, cls = '';
+    if (ratio >= 1) {
+      S.pressure = clamp(S.pressure - 28, 0, 125);
+      S.doorHP = Math.min(doorMaxHP(), S.doorHP + 8);
+      S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100);
+      title = '守住了！';
+      text = '门板扛住了这一波，你趁间隙把松动的钉子又敲实了几下。屋里那盏灯还亮着。';
+      SFX.goal();
+    } else if (ratio >= 0.6) {
+      S.pressure = clamp(S.pressure - 16, 0, 125);
+      S.doorHP = Math.max(1, S.doorHP - (1 - ratio) * 16);
+      S.vitals.morale = clamp(S.vitals.morale + 2, 0, 100);
+      title = '勉强顶住';
+      text = '门被撞得晃了几下，木屑簌簌往下掉，但终究没被撕开。你扶着门喘了口气。';
+      SFX.defend();
+    } else {
+      S.pressure = clamp(S.pressure - 6, 0, 125);
+      const dmg = 14 + (1 - ratio) * 26;
+      S.doorHP -= dmg;
+      S.vitals.health = clamp(S.vitals.health - 6, 0, 100);
+      title = '门被压得险些失守';
+      text = '你没能挡住最凶的那几下，门板裂开一道口子，胳膊也被蹭伤了。得赶紧抢修。';
+      flashScreen('breach'); SFX.breach();
+      if (S.doorHP <= 0) breach();
+    }
+    S.flags.lastDefenseAt = S.time;
+    S.flags.nextDefenseAt = S.time + rnd(600, 840);
+      log(`【守门】${title}（抵御 ${Math.round(d.guard)}/${d.threat}）`, ratio >= 1 ? 'good' : 'warn');
+      activeDefense = null;
+      if (S.vitals.health <= 0) { die('守门时伤重不治'); return; }
+      showModal(`
+      <div class="evt-icon">${ratio >= 1 ? '🛡' : '🩸'}</div>
+      <h2>${title}</h2>
+      <p class="quote">${text}</p>
+      <div class="milestone-stats">
+        <span>抵御 <b>${Math.round(d.guard)}/${d.threat}</b></span>
+        <span>门窗耐久 <b>${Math.round(S.doorHP)}/${doorMaxHP()}</b></span>
+        <span>尸压 <b>${Math.round(S.pressure)}</b></span>
+      </div>
+      <div class="modal-actions"><button id="btn-def-ok">继续撑下去</button></div>
+    `, 'milestone');
+    $('btn-def-ok').onclick = () => { unlockModal(); renderAll(); save(); };
+    renderClock();
+  }
+
+  /* -------------------- 生存目标 -------------------- */
+  function checkGoals() {
+    if (!S || !S.goalsDone) return;
+    for (const g of GOALS) {
+      if (S.goalsDone.includes(g.id)) continue;
+      if (!g.check(S)) continue;
+      S.goalsDone.push(g.id);
+      for (const [k, v] of Object.entries(g.reward || {})) {
+        if (k === 'morale') S.vitals.morale = clamp(S.vitals.morale + v, 0, 100);
+        else S.inv[k] = (S.inv[k] || 0) + v;
+      }
+      log(`【目标达成】${g.name} — ${g.rtext}`, 'good');
+      toast(`目标达成：${g.name}（${g.rtext}）`);
+      SFX.goal();
+    }
+  }
+
+  /* -------------------- 幸存者维护 -------------------- */
+  function survivorTick(step) {
+    if (!S.survivor) return;
+    const day = Math.floor((S.time - PREP_MINUTES) / 1440);
+    // 每天清晨扣一次口粮；断粮则士气下滑并可能离开
+    if (day > (S.flags.survivorUpkeepDay || 0)) {
+      S.flags.survivorUpkeepDay = day;
+      const up = SURVIVOR.upkeep;
+      if ((S.inv.food || 0) >= up.food && (S.inv.water || 0) >= up.water) {
+        S.inv.food -= up.food; S.inv.water -= up.water;
+      } else {
+        S.vitals.morale = clamp(S.vitals.morale - 10, 0, 100);
+        log('【陈默】连口粮都分不出来了，他饿着肚子靠在墙角，没说话。', 'warn');
+      }
+    }
+    // 每隔一阵顺手抢修一点门窗
+    if (S.doorHP < doorMaxHP() - 4 && Math.random() < 0.0012 * step) {
+      S.doorHP = Math.min(doorMaxHP(), S.doorHP + 6);
+      log('【陈默】趁你歇着，他默默把门上松掉的木条重新紧了紧（门窗耐久 +6）。', 'good');
+    }
+  }
+
   /* -------------------- 灾变期抉择事件 -------------------- */
   const EVENT_POOL = [
     {
@@ -544,6 +798,15 @@
         { label: '只给一罐吃的', hint: '罐头×1 · 士气+5', tone: 'good',
           cond: () => S.inv.food >= 1,
           apply: () => { S.inv.food -= 1; S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return '他捧着罐头消失在街角，没再回头。'; } },
+        { label: '开门收留他', hint: '需食物≥2 水≥2 且家中无外人 · 多一双手，也多两张嘴', tone: 'good',
+          cond: () => !S.survivor && S.inv.food >= 2 && S.inv.water >= 2,
+          apply: () => {
+            S.inv.food -= 2; S.inv.water -= 2;
+            S.survivor = { name: SURVIVOR.name, role: SURVIVOR.role, since: S.time };
+            S.flags.survivorUpkeepDay = Math.floor((S.time - PREP_MINUTES) / 1440);
+            S.vitals.morale = clamp(S.vitals.morale + 14, 0, 100);
+            return `${SURVIVOR.name}进门后先把门闩落下，又替你把工具箱归了位。他是电网技工，手稳，往后能帮着看门、修修补补——只是每天得多分他一份口粮和水。`;
+          } },
         { label: '不开门，装作没人', hint: '无消耗 · 士气-4', tone: 'warn',
           apply: () => { S.vitals.morale = clamp(S.vitals.morale - 4, 0, 100); return '敲门声停了。过了很久，楼下传来脚步被拖走的声音。' } }
       ]
@@ -599,9 +862,19 @@
       id: 'radio', icon: '📻', title: '电台里的微弱的信号',
       text: '收音机里忽然挤出一段断续的人声：「……还有活人吗……北岭……坐标……」信号被电流撕得支离破碎。',
       choices: [
-        { label: '通电回应并解码', hint: '电池×1 · 士气+8', tone: 'good',
+        { label: '通电回应并解码', hint: '电池×1 · 士气+8 · 推进北岭线索', tone: 'good',
           cond: () => S.inv.battery >= 1,
-          apply: () => { S.inv.battery -= 1; S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100); return '你记下了那段断续的坐标与口令，知道自己并不是孤身一人。'; } },
+          apply: () => {
+            S.inv.battery -= 1; S.radioChain = (S.radioChain || 0) + 1;
+            S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100);
+            const lines = [
+              '你记下一串断续坐标，知道自己并不是孤身一人。',
+              '信号清晰了些：北岭有个临时营地，隔天入夜会固定呼叫。',
+              '对岸报出了接应口令和频率——「灯亮着就还有人，天亮来接」。',
+              '北岭确认了你的位置：「撑到第七天，循着灯光找你。」'
+            ];
+            return lines[Math.min(S.radioChain - 1, lines.length - 1)];
+          } },
         { label: '保持静默', hint: '省电 · 不暴露位置', tone: 'info',
           apply: () => { return '你按灭电台。这段声音也许是救命索，也许是诱饵。'; } }
       ]
@@ -628,14 +901,42 @@
         { label: '算了，不冒险', hint: '无消耗', tone: 'info',
           apply: () => { return '你退回屋里。那点东西不值得把尸群引到门口。'; } }
       ]
+    },
+    {
+      id: 'ally_wound', icon: '🩹', title: '陈默划伤了胳膊', onlyIf: () => !!S.survivor,
+      text: '撬门时铁皮划开陈默的小臂，血渗进袖口。他皱着眉说没事，可伤口已经发红。',
+      choices: [
+        { label: '翻出药物给他包扎', hint: '药物×1 · 士气+10 · 陈默更卖力', tone: 'good',
+          cond: () => S.inv.meds >= 1,
+          apply: () => { S.inv.meds -= 1; S.vitals.morale = clamp(S.vitals.morale + 10, 0, 100); S.flags.allyBond = (S.flags.allyBond || 0) + 1; return '他低声说了句「谢了」，之后看门更仔细，夜里还替你留心着发电机。'; } },
+        { label: '拿热汤和布条凑合', hint: '热汤×1 · 士气+4', tone: 'good',
+          cond: () => S.inv.soup >= 1,
+          apply: () => { S.inv.soup -= 1; S.vitals.morale = clamp(S.vitals.morale + 4, 0, 100); return '他捧着热汤愣了愣，用布条把伤口扎紧：「能扛。」'; } },
+        { label: '自己留着药，先紧着过冬', hint: '无消耗 · 士气-6', tone: 'warn',
+          apply: () => { S.vitals.morale = clamp(S.vitals.morale - 6, 0, 100); return '他没吭声，自己找了块干净布缠上。屋里的气氛静了好一会儿。'; } }
+      ]
+    },
+    {
+      id: 'ally_leave', icon: '🎒', title: '陈默想往外走一趟', onlyIf: () => !!S.survivor,
+      text: '「北边兴许还有我认识的人。」陈默把工具包背上，站在门后看向你，「你要是留我，我就再守几天。」',
+      choices: [
+        { label: '给他食物和水，劝他留下', hint: '食物×2 水×2 · 士气+10', tone: 'good',
+          cond: () => S.inv.food >= 2 && S.inv.water >= 2,
+          apply: () => { S.inv.food -= 2; S.inv.water -= 2; S.vitals.morale = clamp(S.vitals.morale + 10, 0, 100); return '他把包放回墙角：「行，等天亮再说。」门后那双眼睛，不再只望着外面。'; } },
+        { label: '放行，给他备点干粮', hint: '食物×1 · 士气-3 · 陈默离开', tone: 'warn',
+          cond: () => S.inv.food >= 1,
+          apply: () => { S.inv.food -= 1; S.survivor = null; S.vitals.morale = clamp(S.vitals.morale - 3, 0, 100); return '他说了句「保重」，闪进楼道。此后门口只剩你一个人的影子。'; } },
+        { label: '锁上门，谁也别走', hint: '士气-8', tone: 'warn',
+          apply: () => { S.vitals.morale = clamp(S.vitals.morale - 8, 0, 100); return '他没再争，只是把工具包慢慢放下了。屋子里安静得能听见心跳。'; } }
+      ]
     }
   ];
 
   function checkEvent() {
     if (S.phase !== 'disaster' || !S.event) return;
     if (S.time < S.event.nextAt || modalLocked) return;
-    // 挑一个不同于上次的事件；若资源让某些事件全无意义也仍可触发（都有保底选项）
-    let pool = EVENT_POOL.filter(e => e.id !== S.stats.lastEventId);
+    // 挑一个不同于上次、且满足前置条件的事件
+    let pool = EVENT_POOL.filter(e => e.id !== S.stats.lastEventId && (!e.onlyIf || e.onlyIf()));
     const ev = pool[Math.floor(Math.random() * pool.length)] || EVENT_POOL[0];
     S.event.nextAt = S.time + rnd(300, 480); // 5~8 游戏小时后再来一次，压缩干等空窗
     S.event.lastId = ev.id;
@@ -695,6 +996,8 @@
     if (S.event) S.event.nextAt = Math.max(S.event.nextAt, S.time + 300);
     const bonus = breaches === 0 ? 10 : 4;
     S.vitals.morale = clamp(S.vitals.morale + bonus, 0, 100);
+    if (breaches === 0) S.flags.cleanNight = (S.flags.cleanNight || 0) + 1;
+    S.flags.scavCount = 0; // 新的一天，外出次数重置
     const flavor = breaches === 0
       ? '天亮了。门窗还严严实实地守着，屋里那盏灯没灭。你靠着墙坐下来，听了一会儿外面的动静。'
       : '天亮了。门窗上有新添的抓痕，你重新钉好木板，把手心的血擦干净。至少，又熬过了一夜。';
@@ -807,11 +1110,13 @@
     S.speed = 0;
     modalLocked = false;
     S.flags.victory = true;
-    log('【黎明】第七天清晨，救援直升机掠过楼顶，循着那盏没灭的灯找到了你。', 'good');
+    const ending = ENDINGS.find(e => e.cond(S)) || ENDINGS[ENDINGS.length - 1];
+    log(`【黎明 · ${ending.title}】第七天清晨，救援直升机掠过楼顶，循着那盏没灭的灯找到了你。`, 'good');
     showModal(`
-      <h2>黎明 · 你活下来了</h2>
-      <p class="quote">第七天清晨，地平线上传来螺旋桨的声音。<br>窗外仍是游荡的尸群，屋里有菜、有汤，还有一盏始终亮着的灯。</p>
-      <p>死亡次数：${S.deaths} · 门窗加固：Lv.${S.build.boards} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length}</p>
+      <div class="evt-icon">🌅</div>
+      <h2>黎明 · ${ending.title}</h2>
+      <p class="quote">${ending.text}</p>
+      <p>死亡次数：${S.deaths} · 门窗加固：Lv.${S.build.boards} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length} · 达成目标：${(S.goalsDone || []).length}/${GOALS.length}</p>
       <div class="modal-actions">
         <button class="ghost" id="btn-continue">继续无尽生存</button>
         <button id="btn-newgame">再活一次</button>
@@ -954,7 +1259,7 @@
     S.inv[item] -= 1;
     if (item === 'food')   { v.hunger = clamp(v.hunger + 26, 0, 100); v.morale = clamp(v.morale + 2, 0, 100); log('开了一罐罐头，勉强压下饥饿。'); }
     if (item === 'veg')    { v.hunger = clamp(v.hunger + 15, 0, 100); v.thirst = clamp(v.thirst + 4, 0, 100); log('嚼着自己种的菜，嘴里终于有了清新的味道。', 'good'); }
-    if (item === 'soup')   { v.hunger = clamp(v.hunger + 42, 0, 100); v.thirst = clamp(v.thirst + 22, 0, 100); v.health = clamp(v.health + 8, 0, 100); v.morale = clamp(v.morale + 12, 0, 100); log('喝了一碗热汤，浑身都缓过来了。', 'good'); }
+    if (item === 'soup')   { v.hunger = clamp(v.hunger + 42, 0, 100); v.thirst = clamp(v.thirst + 22, 0, 100); v.health = clamp(v.health + 8, 0, 100); v.morale = clamp(v.morale + 12, 0, 100); S.flags.ateSoup = (S.flags.ateSoup || 0) + 1; log('喝了一碗热汤，浑身都缓过来了。', 'good'); }
     if (item === 'water')  { v.thirst = clamp(v.thirst + 34, 0, 100); log('喝了水。'); }
     if (item === 'meds')   { v.health = clamp(v.health + 38, 0, 100); v.morale = clamp(v.morale + 5, 0, 100); log('服下药物，伤口和发烧都压住了。', 'good'); }
     if (item === 'molotov') {
@@ -997,6 +1302,86 @@
       log('发电机轰隆一声转起来，灯泡亮了。', 'good');
     }
     renderAll();
+  }
+
+  function goalsInlineHTML() {
+    const done = S.goalsDone || [];
+    return GOALS.map(g => `<div class="goal-row ${done.includes(g.id) ? 'done' : ''}">
+      <span class="goal-mark">${done.includes(g.id) ? '✓' : '○'}</span>
+      <span class="goal-name">${g.name}</span><span class="goal-hint">${g.hint}</span>
+    </div>`).join('');
+  }
+
+  function scavenge(locId) {
+    if (S.phase !== 'disaster') { toast('灾变后才能外出搜刮。'); return; }
+    const hour = (18 + (S.time - PREP_MINUTES) / 60) % 24;
+    if (hour < 6 || hour >= 18) { toast('天太黑了，外面全是游荡的尸群，等天亮再出门。'); return; }
+    if ((S.flags.scavCount || 0) >= 2) { toast('今天已经出去过两趟了，天黑前别再冒险。'); return; }
+    if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
+    const loc = SCOUT_LOCATIONS.find(l => l.id === locId);
+    if (!loc) return;
+    if (S.vitals.energy < loc.energy) { toast('体力不够，先「休息」或吃顿热的再去。'); return; }
+    // 出发时做一次「谨慎 / 深入」抉择，让每次出门都有权衡
+    prevSpeed = S.speed;
+    S.speed = 0;
+    modalLocked = true;
+    showModal(`
+      <div class="evt-icon">${loc.icon}</div>
+      <h2>${loc.name}</h2>
+      <p class="quote">${loc.desc}<br>体力 -${loc.energy} · 预计 ${loc.time} 分钟往返</p>
+      <div class="evt-choices">
+        <button class="evt-choice" data-scout-mode="careful">谨慎翻找<span class="evt-hint">收获稳妥 · 受伤与尸压风险低</span></button>
+        <button class="evt-choice" data-scout-mode="deep">往里深搜<span class="evt-hint">物资更多 · 更可能受伤、引来尸群</span></button>
+        <button class="evt-choice" data-scout-mode="cancel">不去了<span class="evt-hint">留在屋里</span></button>
+      </div>
+    `);
+    document.querySelectorAll('#modal-card [data-scout-mode]').forEach(btn => {
+      btn.onclick = () => scavengeStart(loc, btn.dataset.scoutMode);
+    });
+  }
+
+  function scavengeStart(loc, mode) {
+    if (mode === 'cancel') { unlockModal(); return; }
+    unlockModal();
+    const deep = mode === 'deep';
+    S.flags.scavCount = (S.flags.scavCount || 0) + 1;
+    S.flags.scouts = (S.flags.scouts || 0) + 1;
+    busyAction(`外出搜刮：${loc.name}`, loc.time, () => {
+      scavengeResolve(loc, deep);
+    });
+  }
+
+  function scavengeResolve(loc, deep) {
+    S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
+    const gains = [];
+    for (const [item, range] of Object.entries(loc.haul)) {
+      let n = Math.floor(rnd(range[0], range[1] + 1));
+      if (deep) n = Math.round(n * 1.5);
+      else n = Math.max(range[0], Math.round(n * 0.75));
+      if (n > 0 && capacity() - usedCap() > 0) {
+        n = Math.min(n, capacity() - usedCap());
+        S.inv[item] += n;
+        gains.push({ item, n });
+      }
+    }
+    const hurtChance = (loc.risk * 0.12) + (deep ? 0.22 : 0);
+    const hurt = Math.random() < hurtChance;
+    const dmg = hurt ? Math.round(rnd(8, 14) + loc.risk * 2) : 0;
+    if (hurt) S.vitals.health = clamp(S.vitals.health - dmg, 0, 100);
+    const noise = loc.noise + (deep ? 8 : 0) + Math.round(rnd(0, 6));
+    S.pressure = clamp(S.pressure + noise, 0, 125);
+    const desc = hurt
+      ? `回程时撞上一小群游荡者，你甩开它们翻进屋，胳膊蹭伤了（生命 -${dmg}），动静也引来了些东西（尸压 +${noise}）。`
+      : deep
+        ? `你一路摸到最里间，把能搬的都塞进背包，趁没人注意溜了回来（尸压 +${noise}）。`
+        : `你贴着墙根快速翻了几处，没惊动大群尸群，带回了这些东西（尸压 +${noise}）。`;
+    log(`【搜刮·${loc.name}】${desc}`, hurt ? 'warn' : 'good');
+    lootPopup(loc.name + '带回', gains);
+    toast(desc);
+    checkGoals();
+    if (S.vitals.health <= 0) die('外出搜刮时伤重不治');
+    renderAll();
+    save();
   }
 
   /* -------------------- 渲染：状态与 UI -------------------- */
@@ -1160,9 +1545,24 @@
 
   function panelShop() {
     if (S.phase !== 'prep') {
-      return `<div class="panel-head"><h2>采购</h2><span>已封锁</span></div>
-        <div class="hint">城市沦陷后无法再外出。物资只能靠屋内生产与工作台合成，偶尔也会有幸存者上门或电台传来消息。</div>
-        <div class="card"><div class="card-title">前世提醒</div><div class="card-desc">该囤的没囤够，现在就只能自己造。点「建造」「合成」继续活下去。</div></div>`;
+      const hour = (18 + (S.time - PREP_MINUTES) / 60) % 24;
+      const isDay = hour >= 6 && hour < 18;
+      const left = 2 - (S.flags.scavCount || 0);
+      let h = `<div class="panel-head"><h2>外出搜刮</h2><span>${isDay ? '白天 · 今日还可出发 ' + Math.max(0, left) + ' 次' : '夜里 · 等天亮再出门'}</span></div>
+        <div class="hint">白天可趁亮出门，去附近废墟翻找物资。越远的地方收获越多，也越容易撞上尸群、耗体力、引来尸压。每天最多外出 2 次。</div>`;
+      for (const loc of SCOUT_LOCATIONS) {
+        const riskTxt = ['', '低风险', '中风险', '高风险'][loc.risk];
+        const riskCls = ['', 'good', '', 'danger'][loc.risk];
+        const can = isDay && left > 0 && !S.busy && S.vitals.energy >= loc.energy;
+        h += `<div class="card">
+          <div class="card-top"><div class="card-title">${loc.icon} ${loc.name} <span class="tag ${riskCls}">${riskTxt}</span></div>
+            <button class="act-btn alt" data-scout="${loc.id}" ${can ? '' : 'disabled'}>出发</button></div>
+          <div class="card-desc">${loc.desc}</div>
+          <div class="card-desc" style="color:var(--muted)">耗时 ${loc.time}分 · 体力 -${loc.energy} · 尸压 +${loc.noise}~${loc.noise + 6}</div>
+        </div>`;
+      }
+      h += `<div class="card"><div class="card-title">目标进度</div><div class="card-desc" id="goals-inline">${goalsInlineHTML()}</div></div>`;
+      return h;
     }
     let h = `<div class="panel-head"><h2>外出采购</h2><span>剩余 ${Math.ceil(PREP_MINUTES - S.time)} 分钟 · 现金 ¥${Math.floor(S.cash)}</span></div>
       <div class="hint">库存会随倒计时被其他幸存者抢空。采购含往返搬运耗时；仓库容量由「储物货架」决定。</div>`;
@@ -1263,7 +1663,7 @@
     window.addEventListener('pointerup', () => { panelPointerDown = false; });
     window.addEventListener('pointercancel', () => { panelPointerDown = false; });
     body.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft]');
+      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft],[data-scout]');
       if (!el || !body.contains(el)) return;
       if (el.dataset.gotoCraft) {
         const rid = el.dataset.gotoCraft;
@@ -1291,6 +1691,7 @@
       } else if (el.dataset.sweep) sweep(el.dataset.sweep);
       else if (el.dataset.build) build(el.dataset.build);
       else if (el.dataset.craft) craft(el.dataset.craft);
+      else if (el.dataset.scout) scavenge(el.dataset.scout);
     });
   }
 
@@ -1351,6 +1752,21 @@
     $('btn-close-notes').onclick = closeModal;
   }
 
+  function showGoals() {
+    const done = S.goalsDone || [];
+    const rows = GOALS.map(g => `<div class="goal-row ${done.includes(g.id) ? 'done' : ''}">
+      <span class="goal-mark">${done.includes(g.id) ? '✓' : '○'}</span>
+      <span class="goal-name">${g.name}</span><span class="goal-hint">${g.hint} · 奖励 ${g.rtext}</span>
+    </div>`).join('');
+    showModal(`
+      <h2>生存目标</h2>
+      <p class="quote">每完成一件，都是这一世多攥住的一点活路。已达 ${done.length} / ${GOALS.length} 项。</p>
+      ${rows}
+      <div class="modal-actions"><button id="btn-close-goals">合上</button></div>
+    `);
+    $('btn-close-goals').onclick = closeModal;
+  }
+
   function showIntro() {
     S.speed = 0;
     showModal(`
@@ -1364,7 +1780,13 @@
         <div class="intro-step"><span class="n">2</span><span><b>钉「门窗加固 Lv.1」</b> —— 第一道防线，先守住窗再谈别的。</span></div>
         <div class="intro-step"><span class="n">3</span><span><b>装「发电机」并点「室内灯」</b> —— 有灯才有士气、才种得了菜，灾变后的命根子。</span></div>
       </div>
-      <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
+      <h3>灾变后怎么玩</h3>
+      <div class="intro-steps">
+        <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 死顶门板」，把抵御推满就能守住，光靠防御数值可不够。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>白天主动外出搜刮</b> —— 右侧「采购」页变成外出搜刮，选地点、定谨慎还是深搜，换回粮食燃料，代价是体力与尸压。</span></div>
+        <div class="intro-step"><span class="n">3</span><span><b>抉择决定结局</b> —— 叩门的人可以收留、电台信号能一路解码，加上生存目标与多种黎明结局，每一世都能走出不同活法。</span></div>
+      </div>
+      <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。顶部「目标」可随时看进度。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
       <div class="modal-actions"><button id="btn-start">开始倒计时</button></div>
     `);
     $('btn-start').onclick = () => { S.speed = 1; closeModal(); renderClock(); };
@@ -1392,7 +1814,22 @@
       // 旧存档补齐节奏系统字段
       if (!S.event) S.event = { nextAt: S.time + rnd(360, 540), lastId: null, count: 0 };
       if (!S.stats) S.stats = { peakPressure: 0, nightPeak: 0, nightBreaches: 0, lastMilestone: 0, lastEventId: null };
+      // v2 玩法深化字段兜底（兼容旧存档）
+      const f = S.flags;
+      if (f.ateSoup === undefined) f.ateSoup = 0;
+      if (f.gotVeg === undefined) f.gotVeg = 0;
+      if (f.cleanNight === undefined) f.cleanNight = 0;
+      if (f.scouts === undefined) f.scouts = 0;
+      if (f.scoutDay === undefined) f.scoutDay = 0;
+      if (f.scavCount === undefined) f.scavCount = 0;
+      if (f.lastDefenseAt === undefined) f.lastDefenseAt = -9999;
+      if (f.nextDefenseAt === undefined) f.nextDefenseAt = S.time + 480;
+      if (f.survivorUpkeepDay === undefined) f.survivorUpkeepDay = 0;
+      if (S.survivor === undefined) S.survivor = null;
+      if (S.radioChain === undefined) S.radioChain = 0;
+      if (S.goalsDone === undefined) S.goalsDone = [];
       modalLocked = false;
+      clearInterval(defTimer); defTimer = null; activeDefense = null; // 不恢复未完成的守门交互
       spawnZeds(); // 读档时重建丧尸实例，避免渲染中断
       return true;
     } catch (e) { return false; }
@@ -1621,6 +2058,7 @@
     renderPanel();
   });
   $('btn-notes').onclick = showNotes;
+  $('btn-goals').onclick = showGoals;
   $('btn-sound').onclick = () => {
     soundOn = !soundOn;
     try { localStorage.setItem('lth_sound', soundOn ? '1' : '0'); } catch (_) {}
