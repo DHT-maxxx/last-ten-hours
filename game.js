@@ -25,6 +25,10 @@
   let prevSpeed = 1;
   let activeDefense = null;  // 限时守门交互的运行时状态（不进存档）
   let defTimer = null;
+  let huntState = null;      // 翻箱倒柜弹窗的运行时状态（不进存档）
+  let choreState = null;     // 应急小活儿限时交互的运行时状态（不进存档）
+  let choreTimer = null;
+  let eventAutoTimer = null; // 抉择事件超时自动选择的计时器
 
   /* -------------------- 工具 -------------------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -265,6 +269,9 @@
   }
   function newGame(meta) {
     clearInterval(defTimer); defTimer = null; activeDefense = null;
+    clearInterval(choreTimer); choreTimer = null; choreState = null;
+    clearInterval(eventAutoTimer); eventAutoTimer = null;
+    huntState = null;
     const m = meta || { deaths: 0, extraNotes: [], bonusCash: 0 };
     const inv = {};
     for (const k of MATERIAL_KEYS) inv[k] = 0;
@@ -297,7 +304,8 @@
       busy: null,
       logs: [],
       flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false, lastBreachAt: -9999,
-        ateSoup: 0, gotVeg: 0, cleanNight: 0, scouts: 0, scoutDay: 0, scavCount: 0, lastDefenseAt: -9999, nextDefenseAt: PREP_MINUTES + 480, survivorUpkeepDay: 0 },
+        ateSoup: 0, gotVeg: 0, cleanNight: 0, scouts: 0, scoutDay: 0, scavCount: 0, lastDefenseAt: -9999, nextDefenseAt: PREP_MINUTES + 480, survivorUpkeepDay: 0,
+        nextChoreAt: PREP_MINUTES + 240, choreDone: 0 },
       warns: {},
       // 灾变期节奏：周期性抉择事件 + 每日清晨里程碑
       event: { nextAt: PREP_MINUTES + 300, lastId: null, count: 0 },
@@ -307,6 +315,8 @@
       radioChain: 0,
       goalsDone: [],
       craftStation: 'bench',   // bench 工作台 | stove 炉灶
+      chore: null,             // 当前挂起的应急小活儿 { id, at }（灾变后场景气泡）
+      choreStreak: 0,          // 连续完成应急小活儿次数
       tab: 'shop'
     };
 
@@ -451,6 +461,7 @@
         if (maybeTriggerDefense(hd)) {
           // 守门弹窗已接管，暂停后续弹窗与推进
         } else {
+          choreTick();
           checkMilestone();
           checkEvent();
           checkNoteUnlock();
@@ -572,8 +583,8 @@
   function startDefense(hd) {
     const threat = clamp(Math.round(22 + hd.wave * 1.1 + hd.nightIndex * 6 + S.pressure * 0.24), 24, 115);
     activeDefense = {
-      threat, guard: 0, duration: 12.0, left: 12.0,
-      lastAt: {}, flash: '', ended: false
+      threat, guard: 0, duration: 15.0, left: 15.0,
+      lastAt: {}, flash: '', ended: false, touched: false, autoAt: 0
     };
     prevSpeed = S.speed;
     S.speed = 0;
@@ -582,12 +593,12 @@
     showModal(`
       <div class="evt-icon">🪓</div>
       <h2 class="def-title">${label}守住这一波</h2>
-      <p class="quote">门外的东西越聚越多，木头在咯吱作响。<b>在倒计时结束前把「抵御」推满</b>，门就还守得住。</p>
+      <p class="quote">门外的东西越聚越多，木头在咯吱作响。<b>在倒计时结束前把「抵御」推满</b>，门就还守得住。<br><span class="def-auto-note">没顾上点也没关系：最后几秒会本能地自动顶门。</span></p>
       <div class="def-meter">
         <div class="def-meter-top"><span>抵御进度</span><span id="def-guard-txt">0 / ${threat}</span></div>
         <div class="def-track"><div class="def-fill" id="def-fill"></div></div>
       </div>
-      <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="def-timer-fill"></div></div><b id="def-left-txt">12.0s</b></div>
+      <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="def-timer-fill"></div></div><b id="def-left-txt">15.0s</b></div>
       <div class="def-feedback" id="def-feedback">抄起家伙，别让它撞开！</div>
       <div class="def-actions" id="def-actions"></div>
     `, 'defense');
@@ -612,6 +623,11 @@
       last = now;
       if (!activeDefense || activeDefense.ended) { clearInterval(defTimer); return; }
       activeDefense.left -= dt;
+      // 兜底：玩家全程没点、且只剩最后 5 秒时，自动按手上资源顶门，避免「一下没看到就没选」直接惨败
+      if (!activeDefense.touched && activeDefense.left <= 5 && now - activeDefense.autoAt >= 380) {
+        activeDefense.autoAt = now;
+        autoDefenseStep();
+      }
       defenseRender();
       refreshDefenseActions(now);
       if (activeDefense.left <= 0 || activeDefense.guard >= activeDefense.threat) finishDefense();
@@ -656,9 +672,23 @@
     });
   }
 
-  function defenseDo(id) {
+  // 自动兜底：挑当前可用、抵御最高的动作替玩家顶一下
+  function autoDefenseStep() {
     const d = activeDefense;
     if (!d || d.ended) return;
+    const order = ['gear', 'fire', 'hammer', 'ally', 'brace', 'lamp'];
+    const gain = { gear: 34, fire: 42, hammer: 18, ally: 20, brace: 9, lamp: 12 };
+    const id = order.find(k => defenseActConds[k] && defenseActConds[k]());
+    if (!id) return;
+    const fb = $('def-feedback');
+    if (fb) fb.textContent = '你没顾上点，本能在最后一刻抄起家伙顶住了门！';
+    defenseDo(id, true);
+  }
+
+  function defenseDo(id, auto) {
+    const d = activeDefense;
+    if (!d || d.ended) return;
+    if (!auto) d.touched = true;
     const now = performance.now();
     if (d.lastAt[id] && now - d.lastAt[id] < defenseCool) return;
     const fb = $('def-feedback');
@@ -961,15 +991,36 @@
       <h2>${ev.title}</h2>
       <p class="quote">${ev.text}</p>
       <div class="evt-choices">${opts}</div>
+      <div class="evt-auto-tip" id="evt-auto-tip">30 秒未选择将自动按第一个可用项处理</div>
     `);
     SFX.event();
     document.querySelectorAll('#modal-card [data-evt]').forEach(el => {
       el.onclick = () => chooseEvent(Number(el.dataset.evt));
     });
+    // 超时兜底：没看到弹窗也能自动选一个可用项继续游戏
+    clearInterval(eventAutoTimer);
+    let autoLeft = 30;
+    eventAutoTimer = setInterval(() => {
+      if (!modalLocked || !S.event || !S.event.currentId || !$('evt-auto-tip')) {
+        clearInterval(eventAutoTimer); eventAutoTimer = null; return;
+      }
+      autoLeft--;
+      const tip = $('evt-auto-tip');
+      if (tip) tip.textContent = `${autoLeft} 秒未选择将自动按第一个可用项处理`;
+      if (autoLeft <= 0) {
+        clearInterval(eventAutoTimer); eventAutoTimer = null;
+        const idx = ev.choices.findIndex(c => !c.cond || c.cond());
+        if (idx >= 0) {
+          toast('没来得及选，先按「' + ev.choices[idx].label + '」处理了');
+          chooseEvent(idx);
+        }
+      }
+    }, 1000);
     renderClock();
   }
 
   function chooseEvent(idx) {
+    clearInterval(eventAutoTimer); eventAutoTimer = null;
     const ev = EVENT_POOL.find(e => e.id === S.event.currentId);
     const ch = ev && ev.choices[idx];
     if (!ch || (ch.cond && !ch.cond())) return;
@@ -1195,32 +1246,9 @@
     if (S.phase !== 'prep') { toast('城已经沦陷，没法扫货了。'); return; }
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
     const loc = LOCATIONS.find(l => l.id === locId);
-    const priority = Object.keys(loc.buyPlan || loc.stock);
-    const plan = [];
-    let free = Math.max(0, capacity() - usedCap());
-    let cash = S.cash;
-    for (const item of priority) {
-      const want = loc.buyPlan ? loc.buyPlan[item] : Math.ceil(free / priority.length);
-      const n = Math.min(want, Math.floor(S.stock[locId][item] || 0), Math.floor(cash / loc.price[item]), free);
-      if (n > 0) {
-        plan.push({ item, n, cost: n * loc.price[item] });
-        cash -= n * loc.price[item];
-        free -= n;
-      }
-    }
-    if (!plan.length) { toast('没有可买的东西，或仓库/现金已见底。'); return; }
-    const total = plan.reduce((a, p) => a + p.cost, 0);
-    const summary = plan.map(p => `${ITEMS[p.item].name}×${p.n}`).join('、');
-    for (const p of plan) {
-      S.cash -= p.cost;
-      S.stock[locId][p.item] -= p.n;
-    }
-    busyAction(`在${loc.name}扫货：${summary}`, loc.time + 15, () => {
-      for (const p of plan) S.inv[p.item] += p.n;
-      S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
-      lootPopup(`从${loc.name}扫货搬回`, plan.map(p => ({ item: p.item, n: p.n })));
-      log(`从${loc.name}一口气搬回 ${summary}，花去 ¥${total}。`, 'good');
-    });
+    if (capacity() - usedCap() <= 0) { toast('仓库满了：先搭储物货架扩容。'); return; }
+    if (S.cash < Math.min(...Object.values(loc.price))) { toast('现金不够，连一件都买不起。'); return; }
+    openHunt('sweep', loc, false);
   }
 
   function build(id) {
@@ -1355,42 +1383,420 @@
     const deep = mode === 'deep';
     S.flags.scavCount = (S.flags.scavCount || 0) + 1;
     S.flags.scouts = (S.flags.scouts || 0) + 1;
-    busyAction(`外出搜刮：${loc.name}`, loc.time, () => {
-      scavengeResolve(loc, deep);
+    openHunt('scout', loc, deep);
+  }
+
+  /* -------------------- 翻箱倒柜：开箱式采购 / 搜刮 -------------------- */
+  const HUNT_SPOTS = [
+    { name: '货架顶层', icon: '📦' }, { name: '柜台抽屉', icon: '🗄' },
+    { name: '仓库角落', icon: '🧰' }, { name: '收银台后', icon: '🧾' },
+    { name: '靠墙纸箱', icon: '📚' }, { name: '里间储物', icon: '🚪' },
+    { name: '冷柜深处', icon: '🧊' }, { name: '货架底层', icon: '🗃' }
+  ];
+
+  function openHunt(mode, loc, deep) {
+    const isSweep = mode === 'sweep';
+    const pool = Object.keys(isSweep ? loc.price : loc.haul);
+    const spotCount = isSweep ? 6 : (deep ? 7 : 5);
+    const names = HUNT_SPOTS.slice().sort(() => Math.random() - 0.5);
+    // 物品轮转分配，保证每类主打物资都有机会出现；再随机打乱顺序
+    const items = [];
+    for (let i = 0; i < spotCount; i++) items.push(pool[i % pool.length]);
+    const alloc = {};
+    if (isSweep) {
+      // 预分配库存：同一物品分摊到多个格子，避免重复翻出超过实际库存
+      for (const item of pool) {
+        const st = Math.floor(S.stock[loc.id][item] || 0);
+        const slots = items.filter(x => x === item).length;
+        alloc[item] = st > 0 && slots > 0 ? Math.max(1, Math.floor(st / slots)) : 0;
+      }
+    }
+    const spots = items.map((item, i) => {
+      const s = { name: names[i].name, icon: names[i].icon, item, revealed: false, taken: false,
+        kind: 'loot', n: 0, cost: 0, bonus: null, risk: null };
+      const roll = Math.random();
+      if (roll < (isSweep ? 0.08 : 0.12)) {
+        s.kind = 'empty';
+      } else if (isSweep) {
+        let n = Math.min(alloc[item], Math.floor(S.cash / loc.price[item]));
+        n = Math.max(0, Math.min(n, Math.ceil((loc.buyPlan && loc.buyPlan[item] ? loc.buyPlan[item] : 6) * rnd(0.45, 1.15))));
+        if (n <= 0) s.kind = 'empty';
+        else { s.n = n; s.cost = n * loc.price[item]; }
+      } else {
+        const [lo, hi] = loc.haul[item];
+        let n = Math.floor(rnd(lo, hi + 1));
+        n = deep ? Math.round(n * 1.5) : Math.max(lo, Math.round(n * 0.8));
+        s.n = n;
+        // 夹层惊喜：偶尔翻出额外紧俏物
+        if (Math.random() < (deep ? 0.24 : 0.13)) {
+          s.bonus = { item: pick(['battery', 'parts', 'molotov', 'meds']), n: 1 };
+        }
+        // 翻找风险：划伤 / 惊动尸群
+        if (Math.random() < (deep ? 0.28 : 0.12) * (0.6 + loc.risk * 0.22)) {
+          s.risk = Math.random() < 0.5 ? 'hurt' : 'noise';
+        }
+      }
+      return s;
+    });
+    // 灾变后背包格数有限，逼出「带哪堆、放哪堆」的取舍；准备期受仓库剩余空间约束
+    const carry = isSweep ? 999 : (deep ? 18 : 12);
+    const bagCap = Math.max(0, Math.min(carry, capacity() - usedCap()));
+    huntState = { mode, loc, deep, isSweep, spots, bagCap, bag: [], bagUsed: 0, spent: 0,
+      noise: 0, dmg: 0, flips: 0, done: false };
+    prevSpeed = S.speed;
+    S.speed = 0;
+    modalLocked = true;
+    renderHunt();
+    SFX.event();
+  }
+
+  function huntFree() {
+    const h = huntState;
+    if (!h) return 0;
+    return h.isSweep ? capacity() - usedCap() : h.bagCap - h.bagUsed;
+  }
+  function canTakeSpot(s) {
+    const h = huntState;
+    if (!h || s.kind === 'empty') return false;
+    if (h.isSweep) return s.cost <= S.cash - h.spent && s.n <= capacity() - usedCap();
+    return s.n <= h.bagCap - h.bagUsed;
+  }
+
+  function renderHunt() {
+    const h = huntState;
+    if (!h) return;
+    const spotsHTML = h.spots.map((s, i) => {
+      if (!s.revealed) {
+        return `<button class="hunt-cell" data-flip="${i}">
+          <span class="hunt-ico">${s.icon}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q">未翻</span>
+        </button>`;
+      }
+      if (s.kind === 'empty') {
+        return `<div class="hunt-cell revealed empty"><span class="hunt-ico">🕳</span><span class="hunt-nm">${s.name}</span><span class="hunt-q">${h.isSweep ? '被抢空了' : '什么也没翻到'}</span></div>`;
+      }
+      const it = ITEMS[s.item];
+      const bonusTxt = s.bonus ? `<span class="hunt-bonus">＋${ITEMS[s.bonus.item].name}×${s.bonus.n}</span>` : '';
+      const riskTxt = s.risk ? `<span class="hunt-risk">${s.risk === 'hurt' ? '⚠划伤' : '⚠惊动尸群'}</span>` : '';
+      const costTxt = h.isSweep ? `<span class="hunt-cost">¥${s.cost}</span>` : '';
+      if (s.taken) {
+        return s.skipped
+          ? `<div class="hunt-cell revealed skipped"><span class="hunt-ico">🙈</span><span class="hunt-nm">${s.name}</span><span class="hunt-q">已放弃</span></div>`
+          : `<div class="hunt-cell revealed taken"><span class="hunt-ico">${it.short}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bonusTxt}${riskTxt}${costTxt}</div>`;
+      }
+      const can = canTakeSpot(s);
+      return `<div class="hunt-cell revealed loot">
+        <span class="hunt-ico" style="color:${it.color}">${it.short}</span>
+        <span class="hunt-nm">${s.name}</span>
+        <span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bonusTxt}${riskTxt}${costTxt}
+        <div class="hunt-cell-btns">
+          <button class="hunt-take" data-take="${i}" ${can ? '' : 'disabled'}>${can ? '拿走' : (h.isSweep ? '钱/仓库不够' : '背包放不下')}</button>
+          <button class="hunt-drop" data-drop="${i}">放弃</button>
+        </div>
+      </div>`;
+    }).join('');
+    const bagTags = h.bag.length
+      ? h.bag.map(b => `<span class="loot-chip" style="--chip-color:${ITEMS[b.item].color}"><span class="dot"></span><span class="nm">${ITEMS[b.item].name}</span><span class="qty">+${b.n}</span></span>`).join('')
+      : '<span class="hunt-empty-bag">还没往背包里装东西</span>';
+    const left = h.spots.filter(s => !s.revealed).length;
+    const free = huntFree();
+    const head = h.isSweep
+      ? `手提 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash - h.spent)}` : `背包 ${h.bagUsed}/${h.bagCap} 格`;
+    showModal(`
+      <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
+      <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
+      <p class="quote">${h.isSweep ? '货架一格格翻过去，能拿多少拿多少 —— 现金和仓库决定了你的上限。' : '背包就这么大，翻出来的东西得挑着带。越往里翻，收获越多，动静也越大。'}</p>
+      <div class="hunt-meta"><span>${head}</span><span>还有 ${left} 处未翻</span></div>
+      <div class="hunt-grid">${spotsHTML}</div>
+      <div class="hunt-bag"><div class="hunt-bag-title">背包 / 本趟收获${h.isSweep ? ` · 剩余可拿 ${free}` : ''}</div><div class="loot-pop-list">${bagTags}</div></div>
+      <div class="modal-actions">
+        <button class="ghost" id="btn-hunt-finish">${h.isSweep ? '搬回家' : '收工回屋'}</button>
+        ${left > 0 ? '<button id="btn-hunt-all">全部翻开</button>' : ''}
+      </div>
+    `, 'hunt');
+    document.querySelectorAll('#modal-card [data-flip]').forEach(el => el.onclick = () => flipSpot(Number(el.dataset.flip)));
+    document.querySelectorAll('#modal-card [data-take]').forEach(el => el.onclick = () => takeSpot(Number(el.dataset.take)));
+    document.querySelectorAll('#modal-card [data-drop]').forEach(el => el.onclick = () => dropSpot(Number(el.dataset.drop)));
+    const fa = $('btn-hunt-all');
+    if (fa) fa.onclick = () => { while (huntState && huntState.spots.some(s => !s.revealed)) flipSpot(huntState.spots.findIndex(s => !s.revealed)); };
+    $('btn-hunt-finish').onclick = () => finishHunt();
+  }
+
+  function flipSpot(i) {
+    const h = huntState;
+    if (!h || h.done) return;
+    const s = h.spots[i];
+    if (!s || s.revealed) return;
+    s.revealed = true;
+    h.flips++;
+    if (s.kind !== 'empty') {
+      // 夹层惊喜直接入背包，不占翻找取舍
+      if (s.bonus) {
+        S.inv[s.bonus.item] = (S.inv[s.bonus.item] || 0) + s.bonus.n;
+        lootPopup('夹层惊喜', [{ item: s.bonus.item, n: s.bonus.n }]);
+        log(`【${h.loc.name}】在${s.name}翻出夹层：${ITEMS[s.bonus.item].name}×${s.bonus.n}！`, 'good');
+      }
+      if (s.risk === 'hurt') {
+        const dmg = Math.round(rnd(6, 11) + (h.loc.risk || 0) * 2);
+        h.dmg += dmg;
+        toast(`在${s.name}翻找时划伤了手（生命 -${dmg}）`);
+        SFX.breach();
+      } else if (s.risk === 'noise') {
+        const nz = 6 + Math.round(rnd(0, 6));
+        h.noise += nz;
+        toast(`翻${s.name}的动静引来了游荡者（尸压 +${nz}）`);
+        SFX.wave();
+      } else {
+        SFX.loot();
+      }
+    }
+    renderHunt();
+  }
+
+  function takeSpot(i) {
+    const h = huntState;
+    if (!h || h.done) return;
+    const s = h.spots[i];
+    if (!s || !s.revealed || s.taken || s.kind === 'empty') return;
+    if (!canTakeSpot(s)) { toast(h.isSweep ? '现金或仓库空间不够了' : '背包放不下这么多了，先放弃一些'); return; }
+    s.taken = true;
+    h.bagUsed += s.n;
+    h.spent += s.cost || 0;
+    h.bag.push({ item: s.item, n: s.n, cost: s.cost || 0 });
+    lootPopup('装进背包', [{ item: s.item, n: s.n }]);
+    renderHunt();
+  }
+
+  function dropSpot(i) {
+    const h = huntState;
+    if (!h || h.done) return;
+    const s = h.spots[i];
+    if (!s || !s.revealed || s.taken) return;
+    s.taken = true; s.skipped = true; // 标记为已放弃
+    renderHunt();
+  }
+
+  function finishHunt() {
+    const h = huntState;
+    if (!h || h.done) return;
+    h.done = true;
+    const gains = h.bag.slice();
+    const totalCost = h.spent;
+    const summary = gains.map(b => `${ITEMS[b.item].name}×${b.n}`).join('、');
+    const loc = h.loc, isSweep = h.isSweep, deep = h.deep;
+    huntState = null;
+    unlockModal();
+    // 往返耗时以 busyAction 体现，物资在完成后入账（与既有节奏一致）
+    busyAction(`${isSweep ? '在' + loc.name + '扫货' : '外出搜刮：' + loc.name}`, isSweep ? loc.time + 10 : loc.time, () => {
+      if (isSweep) {
+        S.cash -= totalCost;
+        for (const g of gains) {
+          S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
+          S.stock[loc.id][g.item] = Math.max(0, (S.stock[loc.id][g.item] || 0) - g.n);
+        }
+        S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
+        if (gains.length) lootPopup(`从${loc.name}搬回`, gains);
+        log(`从${loc.name}翻找搬回 ${summary || '空手一趟'}，花去 ¥${totalCost}。`, gains.length ? 'good' : '');
+      } else {
+        for (const g of gains) S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
+        S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
+        const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
+        S.pressure = clamp(S.pressure + noise, 0, 125);
+        if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
+        if (gains.length) lootPopup(loc.name + '带回', gains);
+        const desc = h.dmg > 0
+          ? `翻找时受了伤（生命 -${h.dmg}），动静也招来些东西（尸压 +${noise}），好歹带回了 ${summary || '一点零碎'}。`
+          : deep ? `一路翻到最里间，背回 ${summary || '空手一趟'}（尸压 +${noise}）。`
+            : `贴着墙根翻了几处，带回 ${summary || '空手一趟'}（尸压 +${noise}）。`;
+        log(`【搜刮·${loc.name}】${desc}`, h.dmg > 0 ? 'warn' : 'good');
+        toast(desc);
+        checkGoals();
+      }
+      renderAll();
+      save();
+      if (S.vitals.health <= 0) die('外出搜刮时伤重不治');
     });
   }
 
-  function scavengeResolve(loc, deep) {
-    S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
-    const gains = [];
-    for (const [item, range] of Object.entries(loc.haul)) {
-      let n = Math.floor(rnd(range[0], range[1] + 1));
-      if (deep) n = Math.round(n * 1.5);
-      else n = Math.max(range[0], Math.round(n * 0.75));
-      if (n > 0 && capacity() - usedCap() > 0) {
-        n = Math.min(n, capacity() - usedCap());
-        S.inv[item] += n;
-        gains.push({ item, n });
+  /* -------------------- 应急小活儿：灾变后随时可动手的场景待办 -------------------- */
+  const CHORE_TYPES = {
+    leak: {
+      icon: '🔨', name: '门缝漏风', x: 52, y: 50, need: 5, dur: 11, tapTxt: '钉紧木板',
+      desc: '门板被撞松了一道缝，冷风夹着低吼往里灌。趁它没被撕开，赶紧钉死！',
+      ok: () => { S.doorHP = clamp(S.doorHP + 12, 0, doorMaxHP()); S.pressure = clamp(S.pressure - 8, 0, 125); return '把松掉的木板重新钉死，门又严实了（门窗耐久 +12、尸压 -8）。'; },
+      fail: () => { S.doorHP = clamp(S.doorHP - 8, 0, doorMaxHP()); S.pressure = clamp(S.pressure + 6, 0, 125); return '没来得及补上，门缝越裂越大（门窗耐久 -8、尸压 +6）。'; }
+    },
+    smoke: {
+      icon: '🔥', name: '炉子冒烟', x: 37, y: 74, need: 5, dur: 11, tapTxt: '压住火苗',
+      desc: '炉膛里的柴火窜起黑烟，再不管就要烧到房梁，烟味还会招来外面的东西。',
+      ok: () => { S.inv.fuel = (S.inv.fuel || 0) + 1; S.vitals.morale = clamp(S.vitals.morale + 4, 0, 100); return '及时压住火苗，顺手添了把柴（燃料 +1、士气 +4）。'; },
+      fail: () => { S.inv.fuel = Math.max(0, (S.inv.fuel || 0) - 1); S.vitals.morale = clamp(S.vitals.morale - 3, 0, 100); return '一缕黑烟散出门缝，白瞎了些燃料（燃料 -1、士气 -3）。'; }
+    },
+    shelf: {
+      icon: '📦', name: '货架晃倒', x: 26, y: 72, need: 4, dur: 10, tapTxt: '扶正码好',
+      desc: '门外一声闷响，货架歪了，罐头和水壶正往下滚。快扶住，别摔碎了过冬的口粮。',
+      ok: () => {
+        const k = pick(['food', 'water', 'wood']);
+        S.inv[k] = (S.inv[k] || 0) + 2;
+        return `稳稳扶住货架，还从缝里捡回 ${ITEMS[k].name}×2。`;
+      },
+      fail: () => {
+        const k = pick(['food', 'water', 'wood']);
+        S.inv[k] = Math.max(0, (S.inv[k] || 0) - 1);
+        return `没扶住，摔坏了 ${ITEMS[k].name}×1。`;
+      }
+    },
+    listen: {
+      icon: '👁', name: '门外有动静', x: 60, y: 46, need: 0, dur: 14, choice: true,
+      desc: '门外的脚步忽然停住了，贴着门板一动不动。它在听，你也在听。',
+      choices: [
+        { label: '贴猫眼窥视', hint: '看清来的是不是活人 · 士气+3', apply: () => { S.vitals.morale = clamp(S.vitals.morale + 3, 0, 100); return '不是人，是只被栅栏卡住的野狗，挣扎几下走开了。你松了口气。'; } },
+        { label: '屏住呼吸不动', hint: '不耗物资 · 尸压-6', apply: () => { S.pressure = clamp(S.pressure - 6, 0, 125); return '你连呼吸都放轻，那东西在门外嗅了半晌，慢慢踱开了。'; } },
+        { label: '扔只东西引开', hint: '金属/木料×1 · 尸压-14 士气+5', cond: () => (S.inv.wood || 0) >= 1 || (S.inv.metal || 0) >= 1,
+          apply: () => { const k = (S.inv.metal || 0) >= 1 ? 'metal' : 'wood'; S.inv[k] -= 1; S.pressure = clamp(S.pressure - 14, 0, 125); S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return `你把一块${ITEMS[k].name}甩向街对面，影子循着声响扑了过去，门前安静下来。`; } }
+      ]
+    }
+  };
+
+  function choreTick() {
+    if (S.phase !== 'disaster' || !S.chore) {
+      if (S.phase === 'disaster' && !S.chore && S.time >= (S.flags.nextChoreAt || 0)) spawnChore();
+      return;
+    }
+    const c = S.chore;
+    if (S.time - c.at > c.ttl) resolveChore('expire', false);
+  }
+
+  function spawnChore() {
+    const ids = Object.keys(CHORE_TYPES);
+    const id = pick(ids);
+    S.chore = { id, at: S.time, ttl: rnd(180, 300) };
+    const t = CHORE_TYPES[id];
+    toast(`🔔 屋里有状况：${t.name} · 点场景里的提示处理`);
+    SFX.event();
+  }
+
+  function renderChoreBubble() {
+    const el = $('chore-bubble');
+    if (!el) return;
+    if (!S || S.phase !== 'disaster' || !S.chore || modalLocked || activeDefense) {
+      el.classList.add('hidden'); return;
+    }
+    const t = CHORE_TYPES[S.chore.id];
+    if (!t) { el.classList.add('hidden'); return; }
+    const left = Math.max(0, S.chore.ttl - (S.time - S.chore.at));
+    el.innerHTML = `<span class="chore-ico">${t.icon}</span><span class="chore-nm">${t.name}</span><span class="chore-left">${Math.ceil(left)}分</span>`;
+    el.style.left = t.x + '%';
+    el.style.top = t.y + '%';
+    el.classList.remove('hidden');
+  }
+
+  function openChore() {
+    if (!S || S.phase !== 'disaster' || !S.chore || modalLocked) return;
+    const t = CHORE_TYPES[S.chore.id];
+    if (!t) return;
+    prevSpeed = S.speed;
+    S.speed = 0;
+    modalLocked = true;
+    if (t.choice) {
+      const opts = t.choices.map((c, i) =>
+        `<button class="evt-choice" data-chore-choice="${i}" ${(!c.cond || c.cond()) ? '' : 'disabled'}>${c.label}<span class="evt-hint">${c.hint}</span></button>`
+      ).join('');
+      showModal(`
+        <div class="evt-icon">${t.icon}</div>
+        <h2>${t.name}</h2>
+        <p class="quote">${t.desc}</p>
+        <div class="evt-choices">${opts}</div>
+      `, 'milestone');
+      document.querySelectorAll('#modal-card [data-chore-choice]').forEach(btn => {
+        btn.onclick = () => {
+          const c = t.choices[Number(btn.dataset.choreChoice)];
+          if (!c || (c.cond && !c.cond())) return;
+          const msg = c.apply();
+          log(`【${t.name}】${msg}`, 'good');
+          toast(msg);
+          resolveChore('done');
+        };
+      });
+    } else {
+      choreState = { type: S.chore.id, taps: 0, left: t.dur, duration: t.dur, lastAt: 0, ended: false };
+      showModal(`
+        <div class="evt-icon">${t.icon}</div>
+        <h2 class="def-title" style="color:var(--amber)">${t.name}</h2>
+        <p class="quote">${t.desc}</p>
+        <div class="def-meter"><div class="def-meter-top"><span>处理进度</span><span id="chore-prog">0 / ${t.need}</span></div>
+          <div class="def-track"><div class="def-fill" id="chore-fill"></div></div></div>
+        <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="chore-timer-fill"></div></div><b id="chore-left">${t.dur.toFixed(1)}s</b></div>
+        <div class="modal-actions"><button id="btn-chore-tap" class="chore-tap-btn">${t.tapTxt}</button></div>
+      `, 'milestone');
+      $('btn-chore-tap').onclick = () => choreTap();
+      let last = performance.now();
+      clearInterval(choreTimer);
+      choreTimer = setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min(0.25, (now - last) / 1000);
+        last = now;
+        if (!choreState || choreState.ended) { clearInterval(choreTimer); return; }
+        choreState.left -= dt;
+        const pct = clamp(choreState.left / choreState.duration * 100, 0, 100);
+        const tf = $('chore-timer-fill'), lt = $('chore-left');
+        if (tf) tf.style.width = pct + '%';
+        if (lt) lt.textContent = Math.max(0, choreState.left).toFixed(1) + 's';
+        if (choreState.left <= 0) choreTap(true);
+      }, 60);
+    }
+    SFX.event();
+  }
+
+  function choreTap(expired) {
+    const cs = choreState;
+    if (!cs || cs.ended) return;
+    const t = CHORE_TYPES[cs.type];
+    const now = performance.now();
+    if (!expired) {
+      if (now - cs.lastAt < 130) return;
+      cs.lastAt = now;
+      cs.taps++;
+      SFX.hammer();
+    }
+    const fill = $('chore-fill'), prog = $('chore-prog');
+    if (fill) fill.style.width = clamp(cs.taps / t.need * 100, 0, 100) + '%';
+    if (prog) prog.textContent = `${Math.min(cs.taps, t.need)} / ${t.need}`;
+    if (cs.taps >= t.need) resolveChore('done');
+    else if (expired) resolveChore('expire');
+  }
+
+  function resolveChore(outcome, fromModal) {
+    if (fromModal === undefined) fromModal = true;
+    const id = S.chore && S.chore.id;
+    const t = id && CHORE_TYPES[id];
+    S.chore = null;
+    clearInterval(choreTimer); choreTimer = null;
+    choreState = null;
+    if (t) {
+      // choice 类已在自身选项的 apply() 里结算并播报，这里只处理连击与计时
+      if (t.ok || t.fail) {
+        const msg = outcome === 'done' ? (t.ok ? t.ok() : '') : (t.fail ? t.fail() : '');
+        if (msg) { log(`【${t.name}】${msg}`, outcome === 'done' ? 'good' : 'warn'); toast(msg); }
+      }
+      if (outcome === 'done') {
+        S.flags.choreDone = (S.flags.choreDone || 0) + 1;
+        S.choreStreak = (S.choreStreak || 0) + 1;
+        S.vitals.morale = clamp(S.vitals.morale + 2, 0, 100);
+        if (S.choreStreak > 0 && S.choreStreak % 3 === 0) {
+          S.vitals.morale = clamp(S.vitals.morale + 6, 0, 100);
+          toast(`手很稳！连着处理了 ${S.choreStreak} 件突发状况，士气再 +6`);
+          SFX.goal();
+        } else SFX.defend();
+      } else {
+        S.choreStreak = 0;
+        SFX.lowMorale();
       }
     }
-    const hurtChance = (loc.risk * 0.12) + (deep ? 0.22 : 0);
-    const hurt = Math.random() < hurtChance;
-    const dmg = hurt ? Math.round(rnd(8, 14) + loc.risk * 2) : 0;
-    if (hurt) S.vitals.health = clamp(S.vitals.health - dmg, 0, 100);
-    const noise = loc.noise + (deep ? 8 : 0) + Math.round(rnd(0, 6));
-    S.pressure = clamp(S.pressure + noise, 0, 125);
-    const desc = hurt
-      ? `回程时撞上一小群游荡者，你甩开它们翻进屋，胳膊蹭伤了（生命 -${dmg}），动静也引来了些东西（尸压 +${noise}）。`
-      : deep
-        ? `你一路摸到最里间，把能搬的都塞进背包，趁没人注意溜了回来（尸压 +${noise}）。`
-        : `你贴着墙根快速翻了几处，没惊动大群尸群，带回了这些东西（尸压 +${noise}）。`;
-    log(`【搜刮·${loc.name}】${desc}`, hurt ? 'warn' : 'good');
-    lootPopup(loc.name + '带回', gains);
-    toast(desc);
-    checkGoals();
-    if (S.vitals.health <= 0) die('外出搜刮时伤重不治');
+    S.flags.nextChoreAt = S.time + rnd(150, 240);
+    if (fromModal) unlockModal();
     renderAll();
     save();
+    if (S.vitals.health <= 0) die('处理突发状况时撑不住了');
   }
 
   /* -------------------- 渲染：状态与 UI -------------------- */
@@ -1558,7 +1964,7 @@
       const isDay = hour >= 6 && hour < 18;
       const left = 2 - (S.flags.scavCount || 0);
       let h = `<div class="panel-head"><h2>外出搜刮</h2><span>${isDay ? '白天 · 今日还可出发 ' + Math.max(0, left) + ' 次' : '夜里 · 等天亮再出门'}</span></div>
-        <div class="hint">白天可趁亮出门，去附近废墟翻找物资。越远的地方收获越多，也越容易撞上尸群、耗体力、引来尸压。每天最多外出 2 次。</div>`;
+        <div class="hint">白天趁亮出门，逐处翻箱倒柜 —— 背包格数有限，翻出的东西要挑着带，深处还藏着夹层惊喜与划伤、尸群的风险。每天最多外出 2 次。</div>`;
       for (const loc of SCOUT_LOCATIONS) {
         const riskTxt = ['', '低风险', '中风险', '高风险'][loc.risk];
         const riskCls = ['', 'good', '', 'danger'][loc.risk];
@@ -1578,11 +1984,11 @@
       return h;
     }
     let h = `<div class="panel-head"><h2>外出采购</h2><span>剩余 ${Math.ceil(PREP_MINUTES - S.time)} 分钟 · 现金 ¥${Math.floor(S.cash)}</span></div>
-      <div class="hint">库存会随倒计时被其他幸存者抢空。采购含往返搬运耗时；仓库容量由「储物货架」决定。</div>`;
+      <div class="hint">库存会随倒计时被其他幸存者抢空。点「翻找扫货」逐格翻货架、挑着搬，可能翻到被抢空的柜台；也可以按单品精确补货。仓库容量由「储物货架」决定。</div>`;
     for (const loc of LOCATIONS) {
       h += `<div class="card">
         <div class="card-top"><div class="card-title">${loc.name}<span class="tag">${loc.time}分钟</span></div>
-          <button class="act-btn alt" data-sweep="${loc.id}" ${S.busy ? 'disabled' : ''}>扫货</button></div>
+          <button class="act-btn alt" data-sweep="${loc.id}" ${S.busy ? 'disabled' : ''}>翻找扫货</button></div>
         <div class="card-desc">${loc.desc}</div>`;
       for (const [item, price] of Object.entries(loc.price)) {
         const st = Math.floor(S.stock[loc.id][item] || 0);
@@ -1761,6 +2167,7 @@
     renderPanel();
     renderCaption();
     renderLogbar();
+    renderChoreBubble();
   }
 
   /* -------------------- 模态框 -------------------- */
@@ -1817,9 +2224,9 @@
       </div>
       <h3>灾变后怎么玩</h3>
       <div class="intro-steps">
-        <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 死顶门板」，把抵御推满就能守住，光靠防御数值可不够。</span></div>
-        <div class="intro-step"><span class="n">2</span><span><b>白天主动外出搜刮</b> —— 右侧「采购」页变成外出搜刮，按缺什么选地点（建材仓补木料、加油站搞燃料与燃烧瓶、药店找药与电池、电子城拆零件金属），定谨慎还是深搜，代价是体力与尸压。</span></div>
-        <div class="intro-step"><span class="n">3</span><span><b>抉择决定结局</b> —— 叩门的人可以收留、电台信号能一路解码，加上生存目标与多种黎明结局，每一世都能走出不同活法。</span></div>
+        <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 零件加固」，把抵御推满就能守住；万一没顾上点，最后几秒也会本能自动顶门。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>翻箱倒柜地搜刮</b> —— 采购是逐格翻货架挑着搬；灾变后白天外出搜刮，背包格子有限，翻出的木料、燃料、药品、零件得挑着带，深处还有夹层惊喜与划伤风险。</span></div>
+        <div class="intro-step"><span class="n">3</span><span><b>随时处理屋里的突发状况</b> —— 门缝漏风、炉子冒烟、货架晃倒、门外有动静，点场景里冒出的橙色气泡动手处理，连着做好还有士气加成；叩门的人、电台信号与目标、结局都由你决定。</span></div>
       </div>
       <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。顶部「目标」可随时看进度。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
       <div class="modal-actions"><button id="btn-start">开始倒计时</button></div>
@@ -1861,11 +2268,18 @@
       if (f.lastDefenseAt === undefined) f.lastDefenseAt = -9999;
       if (f.nextDefenseAt === undefined) f.nextDefenseAt = S.time + 480;
       if (f.survivorUpkeepDay === undefined) f.survivorUpkeepDay = 0;
+      if (f.nextChoreAt === undefined) f.nextChoreAt = S.time + 150;
+      if (f.choreDone === undefined) f.choreDone = 0;
+      if (S.chore === undefined) S.chore = null;
+      if (S.choreStreak === undefined) S.choreStreak = 0;
       if (S.survivor === undefined) S.survivor = null;
       if (S.radioChain === undefined) S.radioChain = 0;
       if (S.goalsDone === undefined) S.goalsDone = [];
       modalLocked = false;
       clearInterval(defTimer); defTimer = null; activeDefense = null; // 不恢复未完成的守门交互
+      clearInterval(choreTimer); choreTimer = null; choreState = null;
+      clearInterval(eventAutoTimer); eventAutoTimer = null;
+      huntState = null;
       spawnZeds(); // 读档时重建丧尸实例，避免渲染中断
       return true;
     } catch (e) { return false; }
@@ -2099,6 +2513,7 @@
   });
   $('btn-notes').onclick = showNotes;
   $('btn-goals').onclick = showGoals;
+  $('chore-bubble').onclick = openChore;
   $('btn-sound').onclick = () => {
     soundOn = !soundOn;
     try { localStorage.setItem('lth_sound', soundOn ? '1' : '0'); } catch (_) {}
@@ -2157,6 +2572,7 @@
         renderGuide();
         renderCaption();
         renderPanel();
+        renderChoreBubble();
       }
       saveAcc += realDt;
       if (saveAcc >= 20) { saveAcc = 0; save(); }

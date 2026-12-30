@@ -660,6 +660,58 @@ body[data-phase="disaster"] .scene-caption {
 .goal-hint { color: var(--dim); margin-left: auto; text-align: right; }
 .modal-card .goal-row { font-size: 12px; padding: 7px 0; }
 
+/* ---------- 翻箱倒柜：开箱式采购 / 搜刮 ---------- */
+.modal-card.hunt { border-color: rgba(245,173,82,.45); }
+.hunt-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: var(--mono); margin: 10px 0 8px; }
+.hunt-meta span:first-child { color: var(--amber); }
+.hunt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hunt-cell {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 78px; padding: 8px 6px; border-radius: 7px; text-align: center;
+  background: rgba(245,173,82,.06); border: 1px dashed var(--line);
+  color: var(--text); cursor: pointer; transition: background .14s, border-color .14s, transform .1s;
+}
+.hunt-cell:hover:not(.revealed) { background: rgba(245,173,82,.16); border-color: var(--amber-deep); transform: translateY(-2px); }
+.hunt-cell.revealed { cursor: default; border-style: solid; }
+.hunt-cell.revealed.empty { background: rgba(0,0,0,.28); border-color: var(--line-soft); opacity: .7; }
+.hunt-cell.revealed.taken { background: rgba(109,201,124,.1); border-color: rgba(109,201,124,.4); }
+.hunt-cell.revealed.skipped { background: rgba(0,0,0,.22); border-color: var(--line-soft); opacity: .55; }
+.hunt-cell.revealed.loot { background: rgba(245,173,82,.12); border-color: var(--amber-deep); }
+.hunt-ico { font-size: 20px; line-height: 1; }
+.hunt-nm { font-size: 10px; color: var(--muted); }
+.hunt-q { font-size: 11px; font-weight: 600; }
+.hunt-cost { font-size: 9px; color: var(--amber); font-family: var(--mono); }
+.hunt-bonus { font-size: 9px; color: var(--green); }
+.hunt-risk { font-size: 9px; color: var(--red); }
+.hunt-cell-btns { display: flex; gap: 4px; margin-top: 3px; }
+.hunt-cell-btns button { font-size: 10px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
+.hunt-take { background: rgba(245,173,82,.22); border: 1px solid var(--amber-deep); color: var(--amber); }
+.hunt-take:disabled { opacity: .4; cursor: not-allowed; }
+.hunt-drop { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.hunt-bag { margin-top: 12px; padding: 10px 12px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line-soft); }
+.hunt-bag-title { font-size: 10px; color: var(--muted); margin-bottom: 6px; }
+.hunt-empty-bag { font-size: 11px; color: var(--dim); font-style: italic; }
+@media (max-width: 520px) { .hunt-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- 应急小活儿：场景待办气泡 ---------- */
+.chore-bubble {
+  position: absolute; z-index: 12; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 5px; padding: 5px 10px;
+  border-radius: 999px; background: rgba(26,20,12,.92); border: 1px solid var(--amber);
+  box-shadow: 0 0 18px rgba(245,173,82,.45); color: var(--amber); cursor: pointer;
+  font-size: 11px; white-space: nowrap; animation: chorePulse 1.6s ease-in-out infinite;
+}
+.chore-bubble:hover { background: rgba(245,173,82,.24); }
+.chore-ico { font-size: 14px; }
+.chore-nm { font-weight: 600; }
+.chore-left { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.chore-tap-btn { font-size: 14px !important; padding: 10px 22px !important; min-width: 100%; }
+@keyframes chorePulse { 0%,100% { box-shadow: 0 0 12px rgba(245,173,82,.35); } 50% { box-shadow: 0 0 24px rgba(245,173,82,.7); } }
+
+/* 超时自动兜底提示 */
+.def-auto-note, .evt-auto-tip { font-size: 10px; color: var(--dim); }
+.evt-auto-tip { margin-top: 12px; text-align: right; font-family: var(--mono); }
+
 @media (max-width: 1080px) {
   .vitals { grid-template-columns: repeat(3, 1fr); }
   .stage { grid-template-columns: 1fr; }
