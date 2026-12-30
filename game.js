@@ -1563,10 +1563,14 @@
         const riskTxt = ['', '低风险', '中风险', '高风险'][loc.risk];
         const riskCls = ['', 'good', '', 'danger'][loc.risk];
         const can = isDay && left > 0 && !S.busy && S.vitals.energy >= loc.energy;
+        const lootTags = Object.entries(loc.haul)
+          .map(([k]) => `<span class="loot-tag" style="color:${ITEMS[k].color}">${ITEMS[k].name}</span>`)
+          .join('');
         h += `<div class="card">
           <div class="card-top"><div class="card-title">${loc.icon} ${loc.name} <span class="tag ${riskCls}">${riskTxt}</span></div>
             <button class="act-btn alt" data-scout="${loc.id}" ${can ? '' : 'disabled'}>出发</button></div>
           <div class="card-desc">${loc.desc}</div>
+          <div class="card-desc loot-tags">产出：${lootTags}</div>
           <div class="card-desc" style="color:var(--muted)">耗时 ${loc.time}分 · 体力 -${loc.energy} · 尸压 +${loc.noise}~${loc.noise + 6}</div>
         </div>`;
       }
@@ -1814,7 +1818,7 @@
       <h3>灾变后怎么玩</h3>
       <div class="intro-steps">
         <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 死顶门板」，把抵御推满就能守住，光靠防御数值可不够。</span></div>
-        <div class="intro-step"><span class="n">2</span><span><b>白天主动外出搜刮</b> —— 右侧「采购」页变成外出搜刮，选地点、定谨慎还是深搜，换回粮食燃料，代价是体力与尸压。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>白天主动外出搜刮</b> —— 右侧「采购」页变成外出搜刮，按缺什么选地点（建材仓补木料、加油站搞燃料与燃烧瓶、药店找药与电池、电子城拆零件金属），定谨慎还是深搜，代价是体力与尸压。</span></div>
         <div class="intro-step"><span class="n">3</span><span><b>抉择决定结局</b> —— 叩门的人可以收留、电台信号能一路解码，加上生存目标与多种黎明结局，每一世都能走出不同活法。</span></div>
       </div>
       <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。顶部「目标」可随时看进度。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>

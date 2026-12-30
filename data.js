@@ -206,27 +206,28 @@ const AMBIENT_LINES = [
    玩法深化配置（v2）：守门 / 外出搜刮 / 生存目标 / 幸存者 / 多结局
    ============================================================ */
 
-/* 灾变后白天外出搜刮地点：风险与收益成正比，每次出去都要权衡 */
+/* 灾变后白天外出搜刮地点：各主打一种灾变后真稀缺的物资（木/油+焰/药+电/件+铁），
+   对应守门补钉、发电机与举灯、电台与疗伤、零件加固与造燃烧瓶等不同缺口，避免都奔着金属去 */
 const SCOUT_LOCATIONS = [
   {
-    id: 'sc_market', name: '连锁超市废墟', icon: '超', risk: 1, time: 60, energy: 12,
-    desc: '离得近、地形熟，货架底下还压着些没被翻走的罐头和水。',
-    haul: { food: [2, 5], water: [1, 4] }, noise: 4
+    id: 'sc_lumber', name: '家居建材仓', icon: '木', risk: 1, time: 60, energy: 12,
+    desc: '离得近、地形熟，废弃建材货架下还压着成捆木料与板材 —— 钉门、补钉全靠它。',
+    haul: { wood: [4, 8], metal: [0, 2], food: [0, 2] }, noise: 4
   },
   {
     id: 'sc_gas', name: '城西加油站', icon: '油', risk: 2, time: 80, energy: 16,
-    desc: '仓库里还有桶装燃料和电池，可空旷地带最容易撞上游荡的尸群。',
-    haul: { fuel: [2, 4], battery: [0, 2], metal: [1, 3] }, noise: 8
+    desc: '地下油罐还剩些底油，顺手能勾兑燃烧瓶；空旷地带最容易撞上游荡的尸群。',
+    haul: { fuel: [3, 6], molotov: [0, 1], battery: [0, 1] }, noise: 8
   },
   {
     id: 'sc_pharmacy', name: '街角药店', icon: '药', risk: 2, time: 75, energy: 14,
-    desc: '药柜被砸开过，但里间库房也许还留着几盒没过期的药。',
-    haul: { meds: [1, 3], water: [1, 2] }, noise: 6
+    desc: '药柜被砸开过，里间库房还留着应急药、仪器电池和几盒精密零件。',
+    haul: { meds: [1, 3], battery: [1, 2], parts: [1, 3], water: [0, 2] }, noise: 6
   },
   {
     id: 'sc_electronics', name: '电子城后仓', icon: '电', risk: 3, time: 100, energy: 20,
     desc: '零件与金属最全，也是整片街区尸群最密的地方，去一趟得赌命。',
-    haul: { parts: [2, 5], metal: [3, 6], battery: [1, 2] }, noise: 12
+    haul: { parts: [2, 5], metal: [3, 6], battery: [0, 2] }, noise: 12
   }
 ];
 

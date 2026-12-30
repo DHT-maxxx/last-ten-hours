@@ -402,6 +402,11 @@ body[data-phase="disaster"] .scene-caption {
 .card-title { font-size: 11px; font-weight: 600; }
 .card-level { font-family: var(--mono); font-size: 9px; color: var(--amber); }
 .card-desc { font-size: 9px; color: var(--muted); line-height: 1.5; margin: 3px 0 5px; }
+.loot-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.loot-tag {
+  font-size: 9px; padding: 1px 5px; border-radius: 3px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+}
 .card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .costs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 9px; font-family: var(--mono); }
 .cost-ok { color: var(--green); }
