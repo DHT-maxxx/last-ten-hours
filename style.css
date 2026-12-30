@@ -370,6 +370,21 @@ body[data-phase="disaster"] .scene-caption {
   background: rgba(108,182,232,.045); border: 1px solid rgba(108,182,232,.14);
   border-radius: 5px; padding: 6px 8px; margin-bottom: 8px;
 }
+.station-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px;
+  background: var(--panel-2); border: 1px solid var(--line-soft);
+  border-radius: 6px; padding: 3px;
+}
+.station-switch button {
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+  color: var(--muted); padding: 5px 6px; font-size: 10px; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.station-switch button:hover { color: var(--text); }
+.station-switch button.active {
+  color: var(--amber); border-color: rgba(245,173,82,.35);
+  background: linear-gradient(180deg, rgba(245,173,82,.14), rgba(245,173,82,.05));
+}
 
 .card {
   position: relative;

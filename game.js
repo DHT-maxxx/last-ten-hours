@@ -306,6 +306,7 @@
       survivor: null,
       radioChain: 0,
       goalsDone: [],
+      craftStation: 'bench',   // bench 工作台 | stove 炉灶
       tab: 'shop'
     };
 
@@ -1242,19 +1243,22 @@
 
   function craft(id) {
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    if (!S.build.workbench) { toast('先造一张工作台。'); return; }
     const r = RECIPES.find(x => x.id === id);
+    if (!r) return;
+    const atStove = r.station === 'stove';
+    if (atStove && !S.build.stove) { toast('先搭一台炉灶，才能动火。'); return; }
+    if (!atStove && !S.build.workbench) { toast('先造一张工作台。'); return; }
     if (!reqMet(r.req)) { toast('需要炉灶才能做这个。'); return; }
     if (usedCap() + Object.values(r.out).reduce((a, b) => a + b, 0) > capacity()) {
       toast('仓库放不下成品，先扩货架。'); return;
     }
     if (!canAfford(r.cost)) { toast('材料不够。'); return; }
     pay(r.cost);
-    busyAction('合成：' + r.name, r.time, () => {
+    busyAction((atStove ? '炉灶：' : '合成：') + r.name, r.time, () => {
       for (const [k, v] of Object.entries(r.out)) S.inv[k] += v;
       const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
-      lootPopup('工作台合成', Object.entries(r.out).map(([k, v]) => ({ item: k, n: v })));
-      log(`在工作台做出 ${out}。`, 'good');
+      lootPopup(atStove ? '炉灶制作' : '工作台合成', Object.entries(r.out).map(([k, v]) => ({ item: k, n: v })));
+      log(atStove ? `在炉灶上做好 ${out}。` : `在工作台做出 ${out}。`, 'good');
     });
   }
 
@@ -1622,20 +1626,34 @@
   }
 
   function panelCraft() {
-    if (!S.build.workbench) {
-      return `<div class="panel-head"><h2>合成</h2><span>未解锁</span></div>
-        <div class="hint">缺东西就自己造 —— 但得先有一张工作台。去「建造」里找它。</div>`;
+    const isStove = S.craftStation === 'stove';
+    const stationBuilt = isStove ? S.build.stove > 0 : S.build.workbench > 0;
+    const stationName = isStove ? '炉灶' : '工作台';
+    const switcher = `<div class="station-switch">
+      <button data-station="bench" class="${isStove ? '' : 'active'}">🛠 工作台</button>
+      <button data-station="stove" class="${isStove ? 'active' : ''}">🔥 炉灶</button>
+    </div>`;
+    if (!stationBuilt) {
+      return `<div class="panel-head"><h2>${stationName}</h2><span>未解锁</span></div>
+        ${switcher}
+        <div class="hint">${isStove
+          ? '炖汤、草药制剂、明火净水都要在炉灶上动火完成 —— 去「建造」里搭一台炉灶。'
+          : '拆解零件、手工电池、燃烧瓶、木煤气都在工作台上打造 —— 去「建造」里做一张工作台。'}</div>`;
     }
-    let h = `<div class="panel-head"><h2>工作台 · 合成</h2><span>手边材料变装备</span></div>
-      <div class="hint">合成同样耗时。热汤、草药与净水需要先把炉灶搭起来。</div>`;
+    let h = `<div class="panel-head"><h2>${stationName} · ${isStove ? '灶上制作' : '打造合成'}</h2><span>${isStove ? '动火熬煮' : '手边材料变装备'}</span></div>
+      ${switcher}
+      <div class="hint">${isStove
+        ? '炖汤、草药制剂、明火净水都在这里动火完成；打造与拆装请切到「工作台」。'
+        : '拆解零件、手工电池、燃烧瓶、木煤气都在这里完成；动火熬煮请切到「炉灶」。'}</div>`;
     for (const r of RECIPES) {
+      if ((r.station || 'bench') !== (isStove ? 'stove' : 'bench')) continue;
       const reqOK = reqMet(r.req);
       const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
       h += `<div class="card" data-recipe-card="${r.id}">
         <div class="card-top"><div class="card-title">${r.name}<span class="tag">${r.time}分钟</span></div><span class="tag good">${out}</span></div>
         <div class="card-desc">${r.desc}${!reqOK ? ` <span style="color:var(--red)">（${reqText(r.req)}）</span>` : ''}</div>
         <div class="card-foot"><div class="costs">${costText(r.cost)}</div>
-          <button class="act-btn" data-craft="${r.id}" ${(reqOK && canAfford(r.cost) && !S.busy) ? '' : 'disabled'}>合成</button></div>
+          <button class="act-btn" data-craft="${r.id}" ${(reqOK && canAfford(r.cost) && !S.busy) ? '' : 'disabled'}>${isStove ? '开火' : '合成'}</button></div>
       </div>`;
     }
     return h;
@@ -1668,17 +1686,25 @@
     window.addEventListener('pointerup', () => { panelPointerDown = false; });
     window.addEventListener('pointercancel', () => { panelPointerDown = false; });
     body.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft],[data-scout]');
+      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft],[data-scout],[data-station]');
       if (!el || !body.contains(el)) return;
+      if (el.dataset.station) {
+        S.craftStation = el.dataset.station === 'stove' ? 'stove' : 'bench';
+        renderPanel();
+        return;
+      }
       if (el.dataset.gotoCraft) {
         const rid = el.dataset.gotoCraft;
         const r = RECIPES.find(x => x.id === rid);
-        if (!S.build.workbench) {
-          toast('先造一张「工作台」，才能合成' + (r ? r.name : '材料'));
+        const atStove = !!(r && r.station === 'stove');
+        const need = atStove ? '炉灶' : '工作台';
+        if (!(atStove ? S.build.stove : S.build.workbench)) {
+          toast(`先造${atStove ? '一台' : '一张'}「${need}」，才能制作${r ? r.name : '材料'}`);
           S.tab = 'build';
           renderPanel();
           return;
         }
+        S.craftStation = atStove ? 'stove' : 'bench';
         S.tab = 'craft';
         renderPanel();
         const card = body.querySelector(`[data-recipe-card="${rid}"]`);
@@ -1687,7 +1713,7 @@
           card.classList.add('recipe-focus');
           setTimeout(() => card.classList.remove('recipe-focus'), 1800);
         }
-        if (r) toast('跳到合成：' + r.name);
+        if (r) toast(`跳到${need}：${r.name}`);
         return;
       }
       if (el.dataset.buy) {
@@ -1811,6 +1837,7 @@
       S.speed = 1;
       S.busy = null; // 不恢复未完成的动作
       if (S.tab === 'drone') S.tab = 'build'; // 无人机系统已移除，旧存档标签兜底
+      if (S.craftStation !== 'stove') S.craftStation = 'bench';
       if (S.phase === 'dead' || S.phase === 'victory') S.phase = 'disaster';
       S.flags = S.flags || {};
       S.warns = S.warns || {};
@@ -1896,7 +1923,10 @@
     if (hoverSpot && !peeking) {
       let label;
       if (hoverSpot.kind === 'peek') label = '👁 窥孔 · 按住窥视外面';
-      else if (hoverSpot.kind === 'craft') label = hoverSpot.built ? `${hoverSpot.name} · 点击打开合成` : `${hoverSpot.name}（未建）`;
+      else if (hoverSpot.kind === 'craft') {
+        const what = hoverSpot.id === 'stove' ? '炖汤/熬药/净水' : '打造/拆解/合成';
+        label = hoverSpot.built ? `${hoverSpot.name} · 点击${what}` : `${hoverSpot.name}（未建）`;
+      }
       else if (hoverSpot.kind === 'gen') label = hoverSpot.built ? `${hoverSpot.name} · 点击${S.genOn ? '停机' : '开机'}` : `${hoverSpot.name}（未建）`;
       else if (hoverSpot.id === 'boards') label = `门窗 ${hoverSpot.stage || '敞开'} Lv.${S.build.boards} · 点击查看封堵`;
       else label = hoverSpot.built ? `${hoverSpot.name} Lv.${S.build[hoverSpot.id]} · 点击查看` : `${hoverSpot.name} · 点击查看`;
@@ -1978,8 +2008,9 @@
         toast(`${h.name}还没造：先在「建造」里做出来`);
         S.tab = 'build'; renderPanel(); return;
       }
+      S.craftStation = h.id === 'stove' ? 'stove' : 'bench';
       S.tab = 'craft';
-      toast(`🛠 ${h.name}：打开合成台`);
+      toast(h.id === 'stove' ? '🔥 炉灶：炖汤 / 草药制剂 / 明火净水' : '🛠 工作台：打造 / 拆解 / 合成');
       SFX.event();
       renderPanel();
       return;

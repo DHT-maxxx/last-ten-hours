@@ -126,14 +126,14 @@ const BUILDINGS = [
     id: 'stove', name: '炉灶', max: 1, pos: [498, 340, 76, 76],
     desc: '有火，就有热汤。炖一锅汤能顶过最冷最长的夜。',
     levels: [
-      { cost: { metal: 8, parts: 2, fuel: 2 }, time: 35, label: '铸铁炉灶', effect: '解锁炖汤与应急净水配方' }
+      { cost: { metal: 8, parts: 2, fuel: 2 }, time: 35, label: '铸铁炉灶', effect: '解锁炖汤、草药制剂、明火净水（动火熬煮）' }
     ]
   },
   {
     id: 'workbench', name: '工作台', max: 1, pos: [580, 342, 66, 74],
     desc: '缺什么就自己造。有了工作台，废料才能变成装备。',
     levels: [
-      { cost: { wood: 8, metal: 6, parts: 1 }, time: 30, label: '手工工作台', effect: '解锁合成系统' }
+      { cost: { wood: 8, metal: 6, parts: 1 }, time: 30, label: '手工工作台', effect: '解锁拆解零件、手工电池、燃烧瓶、木煤气（打造合成）' }
     ]
   },
   {
@@ -153,15 +153,17 @@ const BUILDINGS = [
   }
 ];
 
-/* 合成配方 */
+/* 合成配方：station 区分「工作台 bench」与「炉灶 stove」两个站点 */
 const RECIPES = [
-  { id: 'parts',   name: '拆解再造零件', out: { parts: 3 },  cost: { metal: 1, wood: 4 }, time: 20, desc: '拆下旧木料、凑点废铁，拼出能用的零件。守门「零件加固」、修发电机、做电池都要靠它，灾变后没法采购时尤其顶用。' },
-  { id: 'battery', name: '手工电池',     out: { battery: 1 }, cost: { metal: 1, parts: 1, fuel: 1 }, time: 25, desc: '给灯和电台续命。' },
-  { id: 'soup',    name: '炖一锅热汤',   out: { soup: 2 },   cost: { veg: 2, water: 2, fuel: 1 }, time: 25, req: { stove: 1 }, desc: '蔬菜、清水与一点火，是末世最奢侈的东西。' },
-  { id: 'molotov', name: '燃烧瓶',       out: { molotov: 1 }, cost: { fuel: 2, metal: 1 }, time: 15, desc: '尸潮压上来时，往窗外扔一只。' },
-  { id: 'meds',    name: '草药制剂',     out: { meds: 1 },   cost: { veg: 3, water: 1 }, time: 30, req: { stove: 1 }, desc: '用自己种的菜熬出应急药剂。' },
-  { id: 'water',   name: '明火净水',     out: { water: 4 },  cost: { fuel: 2, metal: 1 }, time: 20, req: { stove: 1 }, desc: '煮沸一切可饮用的水。' },
-  { id: 'fuel',    name: '木煤气',       out: { fuel: 4 },   cost: { wood: 3 }, time: 30, req: { stove: 1 }, desc: '缺油就自己造：闷烧木料，给发电机续命，让灯一直亮着。' }
+  // 工作台：打造 / 装配 / 拆解类
+  { id: 'parts',   name: '拆解再造零件', out: { parts: 3 },  cost: { metal: 1, wood: 4 }, time: 20, station: 'bench', desc: '拆下旧木料、凑点废铁，拼出能用的零件。守门「零件加固」、修发电机、做电池都要靠它，灾变后没法采购时尤其顶用。' },
+  { id: 'battery', name: '手工电池',     out: { battery: 1 }, cost: { metal: 1, parts: 1, fuel: 1 }, time: 25, station: 'bench', desc: '给灯和电台续命。' },
+  { id: 'molotov', name: '燃烧瓶',       out: { molotov: 1 }, cost: { fuel: 2, metal: 1 }, time: 15, station: 'bench', desc: '尸潮压上来时，往窗外扔一只。' },
+  { id: 'fuel',    name: '木煤气',       out: { fuel: 4 },   cost: { wood: 3 }, time: 30, station: 'bench', desc: '在工棚里干馏木料制取燃气，给发电机续命，让灯一直亮着。' },
+  // 炉灶：用火 / 加热 / 熬煮类
+  { id: 'soup',    name: '炖一锅热汤',   out: { soup: 2 },   cost: { veg: 2, water: 2, fuel: 1 }, time: 25, station: 'stove', req: { stove: 1 }, desc: '蔬菜、清水与一点火，是末世最奢侈的东西。' },
+  { id: 'meds',    name: '草药制剂',     out: { meds: 1 },   cost: { veg: 3, water: 1 }, time: 30, station: 'stove', req: { stove: 1 }, desc: '用自己种的菜在灶上慢慢熬出应急药剂。' },
+  { id: 'water',   name: '明火净水',     out: { water: 4 },  cost: { fuel: 2, metal: 1 }, time: 20, station: 'stove', req: { stove: 1 }, desc: '架起铁壶煮沸一切可饮用的水。' }
 ];
 
 /* 前世笔记：开局已知前 4 条，其余随存活天数回想起，或一次死亡后解锁 */
