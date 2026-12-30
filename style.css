@@ -681,6 +681,7 @@ body[data-phase="disaster"] .scene-caption {
 .hunt-nm { font-size: 10px; color: var(--muted); }
 .hunt-q { font-size: 11px; font-weight: 600; }
 .hunt-cost { font-size: 9px; color: var(--amber); font-family: var(--mono); }
+.hunt-bargain { font-size: 9px; color: #ffd76a; background: rgba(255,196,64,.16); border: 1px solid rgba(255,196,64,.45); border-radius: 3px; padding: 0 3px; }
 .hunt-bonus { font-size: 9px; color: var(--green); }
 .hunt-risk { font-size: 9px; color: var(--red); }
 .hunt-cell-btns { display: flex; gap: 4px; margin-top: 3px; }

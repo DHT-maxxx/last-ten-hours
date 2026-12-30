@@ -1415,13 +1415,26 @@
       const s = { name: names[i].name, icon: names[i].icon, item, revealed: false, taken: false,
         kind: 'loot', n: 0, cost: 0, bonus: null, risk: null };
       const roll = Math.random();
-      if (roll < (isSweep ? 0.08 : 0.12)) {
+      if (roll < (isSweep ? 0.16 : 0.12)) {
         s.kind = 'empty';
       } else if (isSweep) {
         let n = Math.min(alloc[item], Math.floor(S.cash / loc.price[item]));
         n = Math.max(0, Math.min(n, Math.ceil((loc.buyPlan && loc.buyPlan[item] ? loc.buyPlan[item] : 6) * rnd(0.45, 1.15))));
         if (n <= 0) s.kind = 'empty';
-        else { s.n = n; s.cost = n * loc.price[item]; }
+        else {
+          s.n = n;
+          // 偶尔清仓特惠：这一格打折，翻到就是赚到（走既有 cost 结算，自动生效）
+          if (Math.random() < 0.22) {
+            s.bargain = rnd(0.5, 0.72);
+            s.cost = Math.max(1, Math.round(n * loc.price[item] * s.bargain));
+          } else {
+            s.cost = n * loc.price[item];
+          }
+          // 夹层惊喜：柜台角落偶尔翻出紧俏零碎（白捡，不占现金与库存）
+          if (Math.random() < 0.18) {
+            s.bonus = { item: pick(['battery', 'parts', 'fuel', 'meds', 'seeds']), n: 1 };
+          }
+        }
       } else {
         const [lo, hi] = loc.haul[item];
         let n = Math.floor(rnd(lo, hi + 1));
@@ -1477,17 +1490,18 @@
       const it = ITEMS[s.item];
       const bonusTxt = s.bonus ? `<span class="hunt-bonus">＋${ITEMS[s.bonus.item].name}×${s.bonus.n}</span>` : '';
       const riskTxt = s.risk ? `<span class="hunt-risk">${s.risk === 'hurt' ? '⚠划伤' : '⚠惊动尸群'}</span>` : '';
+      const bargainTxt = s.bargain ? `<span class="hunt-bargain">清仓 ${Math.round(s.bargain * 10)}折</span>` : '';
       const costTxt = h.isSweep ? `<span class="hunt-cost">¥${s.cost}</span>` : '';
       if (s.taken) {
         return s.skipped
           ? `<div class="hunt-cell revealed skipped"><span class="hunt-ico">🙈</span><span class="hunt-nm">${s.name}</span><span class="hunt-q">已放弃</span></div>`
-          : `<div class="hunt-cell revealed taken"><span class="hunt-ico">${it.short}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bonusTxt}${riskTxt}${costTxt}</div>`;
+          : `<div class="hunt-cell revealed taken"><span class="hunt-ico">${it.short}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bargainTxt}${bonusTxt}${riskTxt}${costTxt}</div>`;
       }
       const can = canTakeSpot(s);
       return `<div class="hunt-cell revealed loot">
         <span class="hunt-ico" style="color:${it.color}">${it.short}</span>
         <span class="hunt-nm">${s.name}</span>
-        <span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bonusTxt}${riskTxt}${costTxt}
+        <span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bargainTxt}${bonusTxt}${riskTxt}${costTxt}
         <div class="hunt-cell-btns">
           <button class="hunt-take" data-take="${i}" ${can ? '' : 'disabled'}>${can ? '拿走' : (h.isSweep ? '钱/仓库不够' : '背包放不下')}</button>
           <button class="hunt-drop" data-drop="${i}">放弃</button>
@@ -1504,7 +1518,7 @@
     showModal(`
       <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
       <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
-      <p class="quote">${h.isSweep ? '货架一格格翻过去，能拿多少拿多少 —— 现金和仓库决定了你的上限。' : '背包就这么大，翻出来的东西得挑着带。越往里翻，收获越多，动静也越大。'}</p>
+      <p class="quote">${h.isSweep ? '货架一格格翻过去，可能撞上被抢空的柜台、折价清仓，或在夹层翻出紧俏零碎 —— 现金和仓库决定了你的上限。' : '背包就这么大，翻出来的东西得挑着带。越往里翻，收获越多，动静也越大。'}</p>
       <div class="hunt-meta"><span>${head}</span><span>还有 ${left} 处未翻</span></div>
       <div class="hunt-grid">${spotsHTML}</div>
       <div class="hunt-bag"><div class="hunt-bag-title">背包 / 本趟收获${h.isSweep ? ` · 剩余可拿 ${free}` : ''}</div><div class="loot-pop-list">${bagTags}</div></div>
@@ -1984,7 +1998,7 @@
       return h;
     }
     let h = `<div class="panel-head"><h2>外出采购</h2><span>剩余 ${Math.ceil(PREP_MINUTES - S.time)} 分钟 · 现金 ¥${Math.floor(S.cash)}</span></div>
-      <div class="hint">库存会随倒计时被其他幸存者抢空。点「翻找扫货」逐格翻货架、挑着搬，可能翻到被抢空的柜台；也可以按单品精确补货。仓库容量由「储物货架」决定。</div>`;
+      <div class="hint">库存会随倒计时被其他幸存者抢空。点「翻找扫货」逐格翻货架、挑着搬，可能撞上抢空的柜台、折价清仓，或在夹层白捡电池零件；也可以按单品精确补货。仓库容量由「储物货架」决定。</div>`;
     for (const loc of LOCATIONS) {
       h += `<div class="card">
         <div class="card-top"><div class="card-title">${loc.name}<span class="tag">${loc.time}分钟</span></div>
@@ -2225,7 +2239,7 @@
       <h3>灾变后怎么玩</h3>
       <div class="intro-steps">
         <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 零件加固」，把抵御推满就能守住；万一没顾上点，最后几秒也会本能自动顶门。</span></div>
-        <div class="intro-step"><span class="n">2</span><span><b>翻箱倒柜地搜刮</b> —— 采购是逐格翻货架挑着搬；灾变后白天外出搜刮，背包格子有限，翻出的木料、燃料、药品、零件得挑着带，深处还有夹层惊喜与划伤风险。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>翻箱倒柜地搜刮</b> —— 采购和搜刮都是逐格翻货架挑着搬：会撞上被抢空的柜台、折价清仓，也可能在夹层翻出电池零件；灾变后背包格子有限，得挑着带，深处还有划伤与尸群风险。</span></div>
         <div class="intro-step"><span class="n">3</span><span><b>随时处理屋里的突发状况</b> —— 门缝漏风、炉子冒烟、货架晃倒、门外有动静，点场景里冒出的橙色气泡动手处理，连着做好还有士气加成；叩门的人、电台信号与目标、结局都由你决定。</span></div>
       </div>
       <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。顶部「目标」可随时看进度。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
