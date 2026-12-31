@@ -110,7 +110,7 @@ const BUILDINGS = [
     desc: '一盏亮着的灯。它是这屋里还没变成地狱的唯一证明。',
     levels: [
       { cost: { parts: 1, battery: 1 }, time: 15, label: '暖光吊灯', effect: '点亮屋子，士气持续回升' },
-      { cost: { parts: 2, battery: 2 }, time: 20, label: '双灯照明', effect: '更亮，士气与种植效率提升' }
+      { cost: { parts: 2, battery: 2 }, time: 20, label: '双灯照明', effect: '士气回升翻倍 · 种植更快且每茬多收 1 棵鲜菜 · 休息多回体力' }
     ]
   },
   {

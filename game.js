@@ -462,7 +462,7 @@
 
     // 灯光与士气
     if (lampOn()) {
-      const gain = S.build.lamp >= 2 ? 0.042 : 0.028;
+      const gain = S.build.lamp >= 2 ? 0.056 : 0.028; // 双灯照明：士气回升翻倍
       v.morale = clamp(v.morale + gain * step, 0, 100);
     } else if (S.phase === 'disaster') {
       const wx = S.weather ? S.weather.type : 'clear';
@@ -499,13 +499,13 @@
       S.produce.garden += step;
       if (S.produce.garden >= period) {
         S.produce.garden = 0;
-        const yieldVeg = [0, 2, 3, 4][S.build.garden];
+        const yieldVeg = [0, 2, 3, 4][S.build.garden] + (S.build.lamp >= 2 ? 1 : 0); // 双灯补光：每茬多收 1 棵
         if (S.inv.water >= 1 && usedCap() - 1 + yieldVeg <= capacity()) {
           S.inv.water -= 1;
           S.inv.veg += yieldVeg;
           S.flags.gotVeg = (S.flags.gotVeg || 0) + 1;
           lootPopup('种植箱收获', [{ item: 'veg', n: yieldVeg }]);
-          log(`种植箱收获鲜菜 ×${yieldVeg}。`, 'good');
+          log(`种植箱收获鲜菜 ×${yieldVeg}${S.build.lamp >= 2 ? '（双灯补光多收 1 棵）' : ''}。`, 'good');
         } else if (S.inv.water < 1) {
           log('种植箱缺水，菜苗停住了。', 'warn');
         }
@@ -1466,8 +1466,9 @@
 
   function rest() {
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    S.vitals.energy = clamp(S.vitals.energy + 45, 0, 100);
-    log('靠在椅子上眯了会儿，体力回来了些。');
+    const gain = lampOn() && S.build.lamp >= 2 ? 68 : 45; // 双灯亮堂，睡得更解乏
+    S.vitals.energy = clamp(S.vitals.energy + gain, 0, 100);
+    log(gain > 45 ? '两盏灯把屋子照得暖暖的，踏实地眯了一觉，体力恢复得格外足。' : '靠在椅子上眯了会儿，体力回来了些。');
     busyAction('闭眼歇一会儿', 40, () => { renderAll(); }, '体力已恢复 · 稍作休整');
     save();
   }
