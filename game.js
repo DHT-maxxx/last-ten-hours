@@ -202,6 +202,66 @@
     return 125 + Math.max(0, endlessDays() - SURVIVE_GOAL_DAYS) * 18;
   }
 
+  // 无尽模式：每夜随机「尸潮词条」，让后期不是单纯的数值重复
+  const ENDLESS_MODIFIERS = [
+    { id: 'swift',    icon: '🏃', name: '疾行尸群', color: '#ff8a6b', effect: '撞门更狠 · 守门倒计时更短',
+      target: 18, doorMul: 1.35, defDur: 12, weight: 3 },
+    { id: 'hammer',   icon: '🔨', name: '重锤之夜', color: '#ff5c5c', effect: '破门伤害加重 · 门窗损耗翻倍',
+      target: 10, doorMul: 1.7, breachMul: 1.5, weight: 3 },
+    { id: 'swarm',    icon: '🧟', name: '尸海压境', color: '#d982ff', effect: '尸压目标大涨 · 尸群叠成墙',
+      target: 34, waveAdd: 14, weight: 3 },
+    { id: 'bloodmoon',icon: '🩸', name: '血月高悬', color: '#ff4466', effect: '士气渐失 · 尸压抬升',
+      target: 16, moraleDrain: 0.14, weight: 2 },
+    { id: 'fog',      icon: '🌫️', name: '腐雾弥漫', color: '#9ab4c8', effect: '尸压持续偏高 · 呼吸都发沉',
+      target: 22, weight: 2 },
+    { id: 'silent',   icon: '🌙', name: '死寂之夜', color: '#7fd6a8', effect: '尸群暂歇 · 难得的喘息',
+      target: -22, doorMul: 0.65, weight: 1 }
+  ];
+  const MOD_BY_ID = Object.fromEntries(ENDLESS_MODIFIERS.map(m => [m.id, m]));
+
+  // 无尽模式：天数分段称号（排行榜式，按当前坚持天数授予）
+  const ENDLESS_TITLES = [
+    { day: 8,  icon: '🕯️', name: '守灯人' },
+    { day: 10, icon: '🎖️', name: '老兵' },
+    { day: 14, icon: '🛡️', name: '铁门守望' },
+    { day: 20, icon: '🏰', name: '孤堡' },
+    { day: 28, icon: '🔥', name: '不灭之灯' },
+    { day: 40, icon: '👑', name: '末世传奇' },
+    { day: 60, icon: '🌟', name: '长夜尽头' }
+  ];
+  function endlessTitle(dayNo) {
+    let t = ENDLESS_TITLES[0];
+    for (const x of ENDLESS_TITLES) if (dayNo >= x.day) t = x;
+    return t;
+  }
+  // 当前应展示的「夜」编号：夜里就是当夜，白天预告下一夜（与 hordeTick 的 nightIndex 同基准）
+  function activeModNightIndex() {
+    const after = S.time - PREP_MINUTES;
+    const ni = Math.floor(after / 1440);
+    const hour = (18 + after / 60) % 24;
+    const night = hour < 6 || hour >= 19;
+    return night ? ni : ni + 1;
+  }
+  // 按 nightIndex 抽定并缓存词条，避开上一夜、带权重；进存档保证读档稳定
+  function modForNight(nightIndex) {
+    S.flags.endlessMods = S.flags.endlessMods || {};
+    const key = String(nightIndex);
+    const cached = MOD_BY_ID[S.flags.endlessMods[key]];
+    if (cached) return cached;
+    const prev = S.flags.endlessMods[String(nightIndex - 1)];
+    const pool = ENDLESS_MODIFIERS.filter(m => m.id !== prev);
+    let total = 0; for (const m of pool) total += m.weight;
+    let r = Math.random() * total, chosen = pool[pool.length - 1];
+    for (const m of pool) { r -= m.weight; if (r <= 0) { chosen = m; break; } }
+    S.flags.endlessMods[key] = chosen.id;
+    save(); // 词条一经抽定即落盘，刷新页面不会重抽
+    return chosen;
+  }
+  function currentEndlessMod() {
+    if (!S || !S.endless) return null;
+    return modForNight(activeModNightIndex());
+  }
+
   // 随机天气：晴 / 雨 / 雷暴，随破败度提高恶劣天气概率
   function weatherTick() {
     if (!S.weather) S.weather = { type: 'clear', until: S.time + 60 };
@@ -524,6 +584,13 @@
     const hour = (18 + after / 60) % 24;
     const night = hour < 6 || hour >= 19;
     const nightIndex = Math.floor(after / 1440);
+    // 无尽词条：仅夜间生效，入夜播报一次
+    const mod = (S.endless && night) ? currentEndlessMod() : null;
+    if (mod && S.flags.endlessModLogNight !== nightIndex) {
+      S.flags.endlessModLogNight = nightIndex;
+      log(`【今夜词条 · ${mod.name}】${mod.effect}。`, 'warn');
+      toast(`今夜词条：${mod.icon} ${mod.name} —— ${mod.effect}`);
+    }
 
     // 第 3 / 5 / 7 夜尸潮高峰 + 后期每夜持续加压，让 7 天里张力不断爬升
     let wave = 0, bigWave = false;
@@ -564,28 +631,34 @@
     const survRelief = S.survivor ? 8 : 0;
     // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧；第 5/7 夜会压过满防御，逼你亲手守门
     const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(S.endless ? 1e9 : 30, (nightIndex - 1) * 5)) : 0;
-    const rawTarget = 8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief;
+    const modTarget = mod ? (mod.target + (mod.waveAdd || 0)) : 0;
+    const rawTarget = 8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief + modTarget;
     const target = clamp(rawTarget, 0, S.endless ? pressureCap() : 145);
     S.pressure += (target - S.pressure) * Math.min(1, 0.012 * step);
     S.stats.peakPressure = Math.max(S.stats.peakPressure, S.pressure);
     S.stats.nightPeak = Math.max(S.stats.nightPeak, S.pressure);
+    if (mod && mod.moraleDrain) S.vitals.morale = clamp(S.vitals.morale - mod.moraleDrain * step, 0, 100);
 
     const defense = boardsDefense() + trapsDefense();
     const overflow = S.pressure - defense;
     if (overflow > 0) {
-      S.doorHP -= overflow * 0.032 * step;
+      S.doorHP -= overflow * 0.032 * step * (mod ? (mod.doorMul || 1) : 1);
       flashDoor = Math.max(flashDoor, Math.min(1, overflow / 40));
       if (S.doorHP <= 0) breach();
     } else if (S.doorHP < doorMaxHP()) {
       S.doorHP = Math.min(doorMaxHP(), S.doorHP + 0.06 * step);
     }
-    return { wave, bigWave, night, nightIndex, overflow, defense };
+    return { wave, bigWave, night, nightIndex, overflow, defense, mod };
   }
 
   function breach() {
     S.flags.breached++;
     S.flags.lastBreachAt = S.time;
-    S.vitals.health = clamp(S.vitals.health - 16, 0, 100);
+    const hour = (18 + (S.time - PREP_MINUTES) / 60) % 24;
+    const isNight = hour < 6 || hour >= 19;
+    const mod = (S.endless && isNight) ? currentEndlessMod() : null;
+    const dmg = Math.round(16 * (mod ? (mod.breachMul || 1) : 1));
+    S.vitals.health = clamp(S.vitals.health - dmg, 0, 100);
     S.vitals.morale = clamp(S.vitals.morale - 18, 0, 100);
     const lootable = ['food', 'water', 'meds', 'fuel', 'battery', 'wood'];
     let lost = [];
@@ -596,7 +669,7 @@
     }
     S.doorHP = Math.max(35, doorMaxHP() * 0.35);
     S.pressure = Math.max(0, S.pressure - 22);
-    log(`【破门】门窗被撞开！你拼死封回去，受了伤${lost.length ? '，被抢走 ' + lost.join('、') : ''}。`, 'warn');
+    log(`【破门】门窗被撞开！你拼死封回去，受了伤（生命 -${dmg}）${lost.length ? '，被抢走 ' + lost.join('、') : ''}。`, 'warn');
     toast('门被撞开了。我拼死把它重新封上，手在发抖，但还不能停。');
     flashScreen('breach'); SFX.breach();
   }
@@ -615,23 +688,29 @@
   function startDefense(hd) {
     const threatCap = S.endless ? 115 + Math.max(0, hd.nightIndex - 6) * 16 : 115;
     const threat = clamp(Math.round(22 + hd.wave * 1.1 + hd.nightIndex * 6 + S.pressure * 0.24), 24, threatCap);
+    const mod = S.endless ? currentEndlessMod() : null;
+    const dur = mod ? (mod.defDur || 15) : 15;
     activeDefense = {
-      threat, guard: 0, duration: 15.0, left: 15.0,
+      threat, guard: 0, duration: dur, left: dur,
       lastAt: {}, flash: '', ended: false, touched: false, autoAt: 0
     };
     prevSpeed = S.speed;
     S.speed = 0;
     modalLocked = true;
     const label = hd.bigWave ? '大尸潮压门！' : '尸群撞门！';
+    const modBanner = mod
+      ? `<div class="endless-mod-banner" style="--mod-color:${mod.color}"><span>${mod.icon} <b>今夜词条 · ${mod.name}</b></span><span>${mod.effect}</span></div>`
+      : '';
     showModal(`
       <div class="evt-icon">🪓</div>
       <h2 class="def-title">${label}守住这一波</h2>
+      ${modBanner}
       <p class="quote">门外的东西越聚越多，木头在咯吱作响。<b>在倒计时结束前把「抵御」推满</b>，门就还守得住。<br><span class="def-auto-note">没顾上点也没关系：最后几秒会本能地自动顶门。</span></p>
       <div class="def-meter">
         <div class="def-meter-top"><span>抵御进度</span><span id="def-guard-txt">0 / ${threat}</span></div>
         <div class="def-track"><div class="def-fill" id="def-fill"></div></div>
       </div>
-      <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="def-timer-fill"></div></div><b id="def-left-txt">15.0s</b></div>
+      <div class="def-timer"><span>剩余时间</span><div class="def-timer-track"><div class="def-timer-fill" id="def-timer-fill"></div></div><b id="def-left-txt">${dur.toFixed(1)}s</b></div>
       <div class="def-feedback" id="def-feedback">抄起家伙，别让它撞开！</div>
       <div class="def-actions" id="def-actions"></div>
     `, 'defense');
@@ -1093,8 +1172,11 @@
       : '天亮了。门窗上有新添的抓痕，你重新钉好木板，把手心的血擦干净。至少，又熬过了一夜。';
     const endlessRec = S.endless && endlessDays() > getEndlessBest();
     if (endlessRec) setEndlessBest(endlessDays());
+    const eTitle = endlessTitle(endlessDayNo());
+    const nextMod = S.endless ? modForNight(activeModNightIndex()) : null;
     const endlessTxt = S.endless
-      ? `<p class="endless-score">☠️ 无尽第 ${endlessDayNo()} 天${endlessRec ? ' · <b>刷新最长纪录！</b>' : ''} · 尸潮仍在加码，明天只会更凶。</p>`
+      ? `<p class="endless-score">☠️ 无尽第 ${endlessDayNo()} 天 · ${eTitle.icon} <b>${eTitle.name}</b>${endlessRec ? ' · <b>刷新最长纪录！</b>' : ''}</p>
+         <p class="endless-mod-preview">${nextMod.icon} <b>今夜词条：${nextMod.name}</b> —— ${nextMod.effect}</p>`
       : '';
     log(`【第 ${nightNo} 夜守住】尸压峰值 ${peak}${breaches ? ` · 破门 ${breaches} 次` : ' · 门窗未破'}，士气 +${bonus}${S.endless ? ` · 无尽第 ${endlessDayNo()} 天` : ''}。`, 'good');
     prevSpeed = S.speed;
@@ -1173,9 +1255,14 @@
       const isRecord = days > bestBefore;
       if (isRecord) setEndlessBest(days);
       const best = Math.max(days, bestBefore);
+      const curTitle = endlessTitle(endlessDayNo());
+      const bestTitle = endlessTitle(Math.floor(best) + 1);
+      const oldTitle = bestBefore > 0 ? endlessTitle(Math.floor(bestBefore) + 1) : null;
+      const promoted = oldTitle && oldTitle.name !== bestTitle.name;
       endlessHTML = `
         <div class="stat-big endless-record">${isRecord ? '🏆 无尽模式新纪录！' : '无尽模式结束'}</div>
-        <p class="endless-score">本次坚持：<b>第 ${endlessDayNo()} 天</b>（灾变后 ${days.toFixed(1)} 天） · 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>（${best.toFixed(1)} 天）</p>`;
+        <p class="endless-score">本次坚持：<b>第 ${endlessDayNo()} 天</b>（${curTitle.icon} ${curTitle.name}） · 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>（${bestTitle.icon} ${bestTitle.name}）</p>
+        ${promoted ? `<p class="endless-promote">🏅 晋升称号：<b>${bestTitle.icon} ${bestTitle.name}</b>！</p>` : ''}`;
     }
     showModal(`
       <h2>你又死了一次</h2>
@@ -1226,7 +1313,7 @@
       <h2>黎明 · ${ending.title}</h2>
       <p class="quote">${ending.text}</p>
       <p>死亡次数：${S.deaths} · 门窗加固：Lv.${S.build.boards} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length} · 达成目标：${(S.goalsDone || []).length}/${GOALS.length}</p>
-      <p class="endless-intro">💀 <b>无尽模式</b>：救援来过一次，可你若想留在这盏灯下继续熬，尸潮会一天比一天凶、没有尽头 —— 看最多能撑到第几天。${best > 0 ? ` 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>。` : ''}</p>
+      <p class="endless-intro">💀 <b>无尽模式</b>：救援来过一次，可你若想留在这盏灯下继续熬，尸潮会一天比一天凶、没有尽头 —— 每夜随机「尸潮词条」，坚持越久称号越高，看最多能撑到第几天。${best > 0 ? ` 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>（${endlessTitle(Math.floor(best) + 1).icon} ${endlessTitle(Math.floor(best) + 1).name}）。` : ''}</p>
       <div class="modal-actions">
         <button class="ghost" id="btn-continue">进入无尽模式 · 挑战极限</button>
         <button id="btn-newgame">带着记忆再活一次</button>
@@ -1932,12 +2019,16 @@
       const m = Math.floor(after % 60);
       if (S.endless) {
         const best = getEndlessBest();
-        $('clock-label').textContent = '无尽 · 已坚持';
+        const title = endlessTitle(d);
+        const mod = currentEndlessMod();
+        const curHour = (18 + after / 60) % 24;
+        const isNight = curHour < 6 || curHour >= 19;
+        $('clock-label').textContent = `无尽 · ${title.icon} ${title.name}`;
         $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
         $('clock-pct').textContent = `尸压 ${Math.round(S.pressure)} · 最佳第 ${best > 0 ? Math.floor(best) + 1 : d} 天`;
-        $('clock-sub').textContent = '尸潮无上限递增 · 撑到最后一刻';
+        $('clock-sub').textContent = `${isNight ? '🌙' : '☀️'} ${mod.name} · ${mod.effect.split(' · ')[0]}`;
         el.className = 'clock-block danger';
-        $('scene-badge').textContent = '无尽模式 · ' + timeLabel(S.time);
+        $('scene-badge').textContent = `无尽 · ${title.icon}${title.name} · ${timeLabel(S.time)}`;
       } else {
         $('clock-label').textContent = '灾变后已存活';
         $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;

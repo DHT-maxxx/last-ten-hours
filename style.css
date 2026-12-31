@@ -600,6 +600,27 @@ body[data-phase="disaster"] .scene-caption {
   background: rgba(232,82,74,.09); border: 1px solid rgba(232,82,74,.32); color: var(--text);
 }
 .endless-intro b, .endless-score b { color: #ffd76a; }
+.endless-promote {
+  margin-top: 10px; padding: 8px 13px; border-radius: 6px; font-size: 13px;
+  background: rgba(255,215,106,.12); border: 1px solid rgba(255,215,106,.42); color: #ffd76a;
+}
+.endless-promote b { color: #fff0b8; }
+/* 无尽每夜词条横幅（守门弹窗）与里程碑词条预告 */
+.endless-mod-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  margin: 10px 0; padding: 8px 13px; border-radius: 6px; font-size: 12px;
+  border: 1px solid var(--mod-color, #ff8a6b);
+  background: rgba(232,82,74,.09);
+  background: color-mix(in srgb, var(--mod-color, #ff8a6b) 12%, transparent);
+  color: var(--text);
+}
+.endless-mod-banner b { color: var(--mod-color, #ff8a6b); }
+.endless-mod-banner span:last-child { font-size: 11px; color: var(--muted); }
+.endless-mod-preview {
+  margin-top: 8px; padding: 8px 13px; border-radius: 6px; font-size: 12px; line-height: 1.5;
+  background: rgba(255,215,106,.08); border: 1px solid rgba(255,215,106,.28); color: var(--text);
+}
+.endless-mod-preview b { color: #ffd76a; }
 
 /* 灾变期抉择事件 / 每夜里程碑 */
 .evt-icon { font-size: 26px; line-height: 1; margin-bottom: 6px; }
