@@ -1600,7 +1600,7 @@
         s.n = n;
         // 夹层惊喜：偶尔翻出额外紧俏物
         if (Math.random() < (deep ? 0.24 : 0.13)) {
-          s.bonus = { item: pick(['battery', 'parts', 'molotov', 'meds']), n: 1 };
+          s.bonus = { item: pick(['battery', 'parts', 'molotov', 'meds', 'seeds']), n: 1 };
         }
         // 翻找风险：划伤 / 惊动尸群
         if (Math.random() < (deep ? 0.28 : 0.12) * (0.6 + loc.risk * 0.22)) {

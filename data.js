@@ -211,8 +211,8 @@ const AMBIENT_LINES = [
 const SCOUT_LOCATIONS = [
   {
     id: 'sc_lumber', name: '家居建材仓', icon: '木', risk: 1, time: 60, energy: 12,
-    desc: '离得近、地形熟，废弃建材货架下还压着成捆木料与板材 —— 钉门、补钉全靠它。',
-    haul: { wood: [4, 8], metal: [0, 2], food: [0, 2] }, noise: 4
+    desc: '离得近、地形熟，建材货架下压着成捆木料与板材，附设的园艺区还留着几包没开封的菜种 —— 钉门与种菜都靠它。',
+    haul: { wood: [4, 8], seeds: [1, 3], metal: [0, 2], food: [0, 2] }, noise: 4
   },
   {
     id: 'sc_gas', name: '城西加油站', icon: '油', risk: 2, time: 80, energy: 16,
