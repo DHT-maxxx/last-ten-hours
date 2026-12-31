@@ -386,7 +386,7 @@
       logs: [],
       flags: { breached: 0, disaster: false, wave3: false, wave5: false, wave7: false, firstDark: false, victory: false, lowMorale: false, lastBreachAt: -9999,
         ateSoup: 0, gotVeg: 0, cleanNight: 0, scouts: 0, scoutDay: 0, scavCount: 0, lastDefenseAt: -9999, nextDefenseAt: PREP_MINUTES + 480, survivorUpkeepDay: 0,
-        nextChoreAt: PREP_MINUTES + 240, choreDone: 0 },
+        nextChoreAt: PREP_MINUTES + 240, choreDone: 0, allyRepair: 0, allyGuard: 0 },
       warns: {},
       // 灾变期节奏：周期性抉择事件 + 每日清晨里程碑
       event: { nextAt: PREP_MINUTES + 300, lastId: null, count: 0 },
@@ -628,7 +628,7 @@
 
     let noise = (S.genOn ? (S.build.generator >= 2 ? 3 : 6) : 0) + 3;
     if (S.survivor) noise = Math.ceil(noise * 0.5); // 陈默把发电机哄得轻了些
-    const survRelief = S.survivor ? 8 : 0;
+    const survRelief = S.survivor ? 14 : 0;
     // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧；第 5/7 夜会压过满防御，逼你亲手守门
     const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(S.endless ? 1e9 : 30, (nightIndex - 1) * 5)) : 0;
     const modTarget = mod ? (mod.target + (mod.waveAdd || 0)) : 0;
@@ -757,7 +757,7 @@
       { id: 'fire',   icon: '🔥', name: '投燃烧瓶', hint: '焰1 · 抵御+42 · 尸压-12' },
       { id: 'lamp',   icon: '💡', name: '举灯晃眼', hint: '油少许 · 抵御+12 · 士气+3' },
       { id: 'brace',  icon: '🧱', name: '死顶门板', hint: '不耗物资 · 抵御+9 · 耗体力' },
-      { id: 'ally',   icon: '🛠', name: '喊陈默搭手', hint: '抵御+20 · 不耗物资' },
+      { id: 'ally',   icon: '🛠', name: '喊陈默搭手', hint: '抵御+24 · 不耗物资' },
       { id: 'gear',   icon: '⚙', name: '零件加固', hint: '件1 · 抵御+34 · 修门+10' }
     ];
     wrap.innerHTML = acts.map(a =>
@@ -789,7 +789,7 @@
     const d = activeDefense;
     if (!d || d.ended) return;
     const order = ['gear', 'fire', 'hammer', 'ally', 'brace', 'lamp'];
-    const gain = { gear: 34, fire: 42, hammer: 18, ally: 20, brace: 9, lamp: 12 };
+    const gain = { gear: 34, fire: 42, hammer: 18, ally: 24, brace: 9, lamp: 12 };
     const id = order.find(k => defenseActConds[k] && defenseActConds[k]());
     if (!id) return;
     const fb = $('def-feedback');
@@ -818,7 +818,9 @@
       S.vitals.energy = clamp(S.vitals.energy - 3, 0, 100); d.guard += 9;
       msg = '你用肩膀死死顶住门板，木屑扎进手心。'; SFX.hammer();
     } else if (id === 'ally' && S.survivor) {
-      d.guard += 20; msg = '陈默抄起撬棍顶上来，两个人一起把门抵住！'; SFX.defend();
+      d.guard += 24;
+      S.flags.allyGuard = (S.flags.allyGuard || 0) + 1;
+      msg = '陈默抄起撬棍顶上来，两个人一起把门抵住！'; SFX.defend();
     } else if (id === 'gear') {
       S.inv.parts -= 1; d.guard += 34; S.doorHP = Math.min(doorMaxHP(), S.doorHP + 10);
       msg = '拿备用零件把门闩和铰链重新铆紧，门结实了一大截！'; SFX.hammer();
@@ -928,9 +930,10 @@
       }
     }
     // 每隔一阵顺手抢修一点门窗
-    if (S.doorHP < doorMaxHP() - 4 && Math.random() < 0.0012 * step) {
-      S.doorHP = Math.min(doorMaxHP(), S.doorHP + 6);
-      log('【陈默】趁你歇着，他默默把门上松掉的木条重新紧了紧（门窗耐久 +6）。', 'good');
+    if (S.doorHP < doorMaxHP() - 4 && Math.random() < 0.0024 * step) {
+      S.doorHP = Math.min(doorMaxHP(), S.doorHP + 10);
+      S.flags.allyRepair = (S.flags.allyRepair || 0) + 1;
+      log(`【陈默】趁你歇着，他默默把门上松掉的木条重新紧了紧（门窗耐久 +10，已抢修 ${S.flags.allyRepair} 次）。`, 'good');
     }
   }
 
@@ -946,14 +949,14 @@
         { label: '只给一罐吃的', hint: '罐头×1 · 士气+5', tone: 'good',
           cond: () => S.inv.food >= 1,
           apply: () => { S.inv.food -= 1; S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return '他捧着罐头消失在街角，没再回头。'; } },
-        { label: '开门收留他', hint: '需食物≥2 水≥2 且家中无外人 · 多一双手，也多两张嘴', tone: 'good',
+        { label: '开门收留他', hint: '食物≥2 水≥2 且家中无外人 · 尸压-14 / 噪音减半 / 自动抢修 / 守门搭手+24 · 每天口粮水各1', tone: 'good',
           cond: () => !S.survivor && S.inv.food >= 2 && S.inv.water >= 2,
           apply: () => {
             S.inv.food -= 2; S.inv.water -= 2;
             S.survivor = { name: SURVIVOR.name, role: SURVIVOR.role, since: S.time };
             S.flags.survivorUpkeepDay = Math.floor((S.time - PREP_MINUTES) / 1440);
             S.vitals.morale = clamp(S.vitals.morale + 14, 0, 100);
-            return `${SURVIVOR.name}进门后先把门闩落下，又替你把工具箱归了位。他是电网技工，手稳，往后能帮着看门、修修补补——只是每天得多分他一份口粮和水。`;
+            return `${SURVIVOR.name}进门后先把门闩落下，又替你把工具箱归了位。他是电网技工：往后尸压 -14、发电机噪音减半、会顺手抢修门窗，守门时还能喊他搭手（抵御 +24）；代价是每天多分他罐头×1、水×1。屋里多一双手，顶部「同伴状态条」随时能看到他帮了多少。`;
           } },
         { label: '不开门，装作没人', hint: '无消耗 · 士气-4', tone: 'warn',
           apply: () => { S.vitals.morale = clamp(S.vitals.morale - 4, 0, 100); return '敲门声停了。过了很久，楼下传来脚步被拖走的声音。' } }
@@ -2016,12 +2019,37 @@
     html += statHTML('现金', '¥' + Math.floor(S.cash), '采购本钱');
     html += statHTML('仓库', `${usedCap()}/${capacity()}`, `货架 Lv.${S.build.shelves}`, usedCap() >= capacity() ? '#e05a52' : '#f2a94b');
     html += vitalHTML('门窗耐久', S.doorHP, doorMaxHP(), S.doorHP < doorMaxHP() * 0.4 ? '#e05a52' : '#c49766', `${Math.round(S.doorHP)}/${doorMaxHP()}`);
-    html += statHTML('防御 / 尸压', `${boardsDefense() + trapsDefense()} / ${Math.round(S.pressure)}`,
-      S.pressure > boardsDefense() + trapsDefense() ? '尸群正在压制门窗' : '防线尚稳',
-      S.pressure > boardsDefense() + trapsDefense() ? '#e05a52' : '#74c17a');
+    const defTxt = boardsDefense() + trapsDefense();
+    const defSub = S.pressure > defTxt ? '尸群正在压制门窗' : '防线尚稳';
+    html += statHTML('防御 / 尸压', `${defTxt} / ${Math.round(S.pressure)}`,
+      defSub + (S.survivor ? ' · 陈默 -14' : ''),
+      S.pressure > defTxt ? '#e05a52' : '#74c17a');
     $('vitals').innerHTML = html;
     const vig = $('morale-vignette');
     if (vig) vig.classList.toggle('on', lowMorale);
+    renderAllyBar();
+  }
+
+  function renderAllyBar() {
+    const bar = $('ally-bar');
+    if (!bar) return;
+    if (!S.survivor) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const rep = S.flags.allyRepair || 0, grd = S.flags.allyGuard || 0;
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <div class="ally-id">
+        <span class="ally-avatar">🛠</span>
+        <div><div class="ally-name">${escapeHTML(S.survivor.name)} · 屋里多一双手</div><div class="ally-role">${escapeHTML(S.survivor.role)}</div></div>
+      </div>
+      <div class="ally-perks">
+        <span class="ally-perk">尸压 -14</span>
+        <span class="ally-perk">发电机噪音减半</span>
+        <span class="ally-perk">自动抢修门窗</span>
+        <span class="ally-perk">守门搭手 +24</span>
+        <span class="ally-perk cost">每天口粮×1 水×1</span>
+      </div>
+      <div class="ally-tally">已抢修 ${rep} 次 · 守门搭手 ${grd} 次</div>
+    `;
   }
 
   function renderClock() {
@@ -2483,6 +2511,8 @@
       if (f.survivorUpkeepDay === undefined) f.survivorUpkeepDay = 0;
       if (f.nextChoreAt === undefined) f.nextChoreAt = S.time + 150;
       if (f.choreDone === undefined) f.choreDone = 0;
+      if (f.allyRepair === undefined) f.allyRepair = 0;
+      if (f.allyGuard === undefined) f.allyGuard = 0;
       if (S.chore === undefined) S.chore = null;
       if (S.choreStreak === undefined) S.choreStreak = 0;
       if (S.survivor === undefined) S.survivor = null;

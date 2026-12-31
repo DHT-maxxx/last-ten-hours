@@ -146,6 +146,29 @@ button:disabled { opacity: .42; cursor: not-allowed; }
 .vital.stat { display: flex; flex-direction: column; justify-content: center; }
 .vital.stat small { font-size: 8px; color: var(--dim); margin-top: 2px; }
 
+/* ---------- 同伴状态条：常驻显示收留带来的实际收益 ---------- */
+.ally-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  padding: 6px 10px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(109,201,124,.11), rgba(245,173,82,.06));
+  border: 1px solid rgba(109,201,124,.32);
+}
+.ally-id { display: flex; align-items: center; gap: 7px; flex: none; }
+.ally-avatar {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(109,201,124,.18); border: 1px solid rgba(109,201,124,.5);
+  font-size: 14px; line-height: 1;
+}
+.ally-name { font-size: 11px; font-weight: 700; color: var(--green); }
+.ally-role { font-size: 9px; color: var(--muted); }
+.ally-perks { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; }
+.ally-perk {
+  font-size: 10px; padding: 2px 7px; border-radius: 4px;
+  background: rgba(109,201,124,.1); border: 1px solid rgba(109,201,124,.25); color: #bfe8c6;
+}
+.ally-perk.cost { background: rgba(245,173,82,.09); border-color: rgba(245,173,82,.28); color: #f0c592; }
+.ally-tally { font-size: 9px; color: var(--muted); font-family: var(--mono); flex: none; }
+
 /* ---------- Stage（画面为主） ---------- */
 .stage {
   display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(330px, 1fr);
