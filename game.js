@@ -1634,7 +1634,7 @@
   function canTakeSpot(s) {
     const h = huntState;
     if (!h || s.kind === 'empty' || s.taken) return false;
-    if (h.isSweep) return s.cost <= S.cash - h.spent && s.n <= capacity() - usedCap();
+    if (h.isSweep) return s.cost <= S.cash && s.n <= capacity() - usedCap();
     return s.n <= h.bagCap - h.bagUsed;
   }
 
@@ -1675,7 +1675,7 @@
     const left = h.spots.filter(s => !s.revealed).length;
     const free = huntFree();
     const head = h.isSweep
-      ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash - h.spent)}` : `背包 ${h.bagUsed}/${h.bagCap} 格（受仓库剩余空间限制）`;
+      ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash)}` : `背包 ${h.bagUsed}/${h.bagCap} 格（受仓库剩余空间限制）`;
     showModal(`
       <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
       <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
@@ -1684,8 +1684,8 @@
       <div class="hunt-grid">${spotsHTML}</div>
       <div class="hunt-bag"><div class="hunt-bag-title">背包 / 本趟收获${h.isSweep ? ` · 剩余可拿 ${free}` : ''}</div><div class="loot-pop-list">${bagTags}</div></div>
       <div class="modal-actions">
-        <button class="ghost" id="btn-hunt-finish">${h.isSweep ? '搬回家' : '收工回屋'}</button>
-        ${left > 0 ? '<button id="btn-hunt-all">全部翻开</button>' : ''}
+        ${left > 0 ? '<button class="ghost" id="btn-hunt-all">先全部翻开看看</button>' : ''}
+        <button id="btn-hunt-finish">${h.isSweep ? '✅ 全部买下搬回家' : '✅ 全部拿走回家'}</button>
       </div>
     `, 'hunt');
     document.querySelectorAll('#modal-card [data-flip]').forEach(el => el.onclick = () => flipSpot(Number(el.dataset.flip)));
@@ -1693,7 +1693,42 @@
     document.querySelectorAll('#modal-card [data-drop]').forEach(el => el.onclick = () => dropSpot(Number(el.dataset.drop)));
     const fa = $('btn-hunt-all');
     if (fa) fa.onclick = () => { while (huntState && huntState.spots.some(s => !s.revealed)) flipSpot(huntState.spots.findIndex(s => !s.revealed)); };
-    $('btn-hunt-finish').onclick = () => finishHunt();
+    // 「全部拿走回家」：先把剩下的格子全部翻开（能装的即时入账），再带回家，一步到位不含糊
+    $('btn-hunt-finish').onclick = () => {
+      while (huntState && !huntState.done && huntState.spots.some(s => !s.revealed)) {
+        flipSpot(huntState.spots.findIndex(s => !s.revealed));
+      }
+      finishHunt();
+    };
+  }
+
+  // 装包即即时入账并落盘：翻到/拿走的每一格当时就进 S.inv + save()，
+  // 不再等「收工」才结算，彻底杜绝「翻到了却因刷新/中断/没点收工而空手」
+  function bagAdd(h, s) {
+    s.taken = true;
+    h.bagUsed += s.n;
+    h.spent += s.cost || 0;
+    h.bag.push({ item: s.item, n: s.n, cost: s.cost || 0 });
+    S.inv[s.item] = (S.inv[s.item] || 0) + s.n;
+    if (h.isSweep) {
+      S.cash -= s.cost || 0;
+      S.stock[h.loc.id][s.item] = Math.max(0, (S.stock[h.loc.id][s.item] || 0) - s.n);
+    }
+    save();
+  }
+  function bagRemove(h, s) {
+    s.taken = false;
+    s.skipped = true;
+    h.bagUsed -= s.n;
+    h.spent -= s.cost || 0;
+    const bi = h.bag.findIndex(b => b.item === s.item && b.n === s.n && b.cost === (s.cost || 0));
+    if (bi >= 0) h.bag.splice(bi, 1);
+    S.inv[s.item] = Math.max(0, (S.inv[s.item] || 0) - s.n);
+    if (h.isSweep) {
+      S.cash += s.cost || 0;
+      S.stock[h.loc.id][s.item] = (S.stock[h.loc.id][s.item] || 0) + s.n;
+    }
+    save();
   }
 
   function flipSpot(i) {
@@ -1704,9 +1739,10 @@
     s.revealed = true;
     h.flips++;
     if (s.kind !== 'empty') {
-      // 夹层惊喜直接入背包，不占翻找取舍
+      // 夹层惊喜直接入账，不占翻找取舍
       if (s.bonus) {
         S.inv[s.bonus.item] = (S.inv[s.bonus.item] || 0) + s.bonus.n;
+        save();
         lootPopup('夹层惊喜', [{ item: s.bonus.item, n: s.bonus.n }]);
         log(`【${h.loc.name}】在${s.name}翻出夹层：${ITEMS[s.bonus.item].name}×${s.bonus.n}！`, 'good');
       }
@@ -1723,12 +1759,9 @@
       } else {
         SFX.loot();
       }
-      // 翻到即自动装包：不再要求逐格再点「拿走」，避免「明明翻到了、收工却空手」
+      // 翻到即自动装包并入账：不再要求逐格再点「拿走」
       if (canTakeSpot(s)) {
-        s.taken = true;
-        h.bagUsed += s.n;
-        h.spent += s.cost || 0;
-        h.bag.push({ item: s.item, n: s.n, cost: s.cost || 0 });
+        bagAdd(h, s);
       } else {
         toast((h.isSweep ? '现金或仓库空间不够，' : '背包/仓库空间不够，') + ITEMS[s.item].name + '×' + s.n + ' 没能带走');
       }
@@ -1742,10 +1775,7 @@
     const s = h.spots[i];
     if (!s || !s.revealed || s.taken || s.kind === 'empty') return;
     if (!canTakeSpot(s)) { toast(h.isSweep ? '现金或仓库空间不够了' : '背包放不下这么多了，先放弃一些'); return; }
-    s.taken = true;
-    h.bagUsed += s.n;
-    h.spent += s.cost || 0;
-    h.bag.push({ item: s.item, n: s.n, cost: s.cost || 0 });
+    bagAdd(h, s);
     lootPopup('装进背包', [{ item: s.item, n: s.n }]);
     renderHunt();
   }
@@ -1756,13 +1786,7 @@
     const s = h.spots[i];
     if (!s || !s.revealed) return;
     if (s.taken) {
-      // 从背包放下、腾出格子给后面的物资
-      s.taken = false;
-      s.skipped = true;
-      h.bagUsed -= s.n;
-      h.spent -= s.cost || 0;
-      const bi = h.bag.findIndex(b => b.item === s.item && b.n === s.n && b.cost === (s.cost || 0));
-      if (bi >= 0) h.bag.splice(bi, 1);
+      bagRemove(h, s); // 放下同时回滚已入账的物资/现金/库存
     } else {
       s.skipped = true; // 明确不要这一格
     }
@@ -1779,18 +1803,13 @@
     const loc = h.loc, isSweep = h.isSweep, deep = h.deep;
     huntState = null;
     unlockModal();
-    // 点「收工回屋 / 搬回家」即刻入账：不再把物资挂在延时回调里，避免弹窗中断或读档丢函数导致「搜到了却没带回」
+    // 物资已在翻到/拿走时逐格即时入账并落盘（bagAdd），这里只做返程代价与播报：
+    // 即使点「全部拿走回家」前刷新、关弹窗或读档，已翻到的东西也绝不丢失
     if (isSweep) {
-      S.cash -= totalCost;
-      for (const g of gains) {
-        S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
-        S.stock[loc.id][g.item] = Math.max(0, (S.stock[loc.id][g.item] || 0) - g.n);
-      }
       S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
       if (gains.length) lootPopup(`从${loc.name}搬回`, gains);
       log(`从${loc.name}翻找搬回 ${summary || '空手一趟'}，花去 ¥${totalCost}。`, gains.length ? 'good' : '');
     } else {
-      for (const g of gains) S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
       S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
       const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
       S.pressure = clamp(S.pressure + noise, 0, pressureCap());
