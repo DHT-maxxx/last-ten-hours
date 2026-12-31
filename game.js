@@ -151,6 +151,13 @@
     return [BASE_CAP, 160, 220, 300][lv];
   }
 
+  // 外出搜刮背包格数（随身口袋等级决定）：Lv0 基线 12/18，逐级扩容
+  function packCarry(deep) {
+    const lv = clamp(S.build.pack || 0, 0, 3);
+    const table = deep ? [18, 26, 36, 48] : [12, 18, 26, 36];
+    return table[lv];
+  }
+
   function usedCap() {
     let n = 0;
     for (const k of MATERIAL_KEYS) n += Math.floor(S.inv[k] || 0);
@@ -373,7 +380,7 @@
       inv,
       build: {
         boards: 0, shelves: 0, generator: 0, lamp: 0, garden: 0,
-        stove: 0, workbench: 0, purifier: 0, traps: 0
+        stove: 0, workbench: 0, purifier: 0, traps: 0, pack: 0
       },
       genOn: false,
       vitals: { hunger: 92, thirst: 92, energy: 100, health: 100, morale: 80 },
@@ -1613,8 +1620,8 @@
       }
       return s;
     });
-    // 灾变后背包格数有限，逼出「带哪堆、放哪堆」的取舍；准备期受仓库剩余空间约束
-    const carry = isSweep ? 999 : (deep ? 18 : 12);
+    // 灾变后背包格数由「随身口袋」等级决定，逼出「带哪堆、放哪堆」的取舍；准备期受仓库剩余空间约束
+    const carry = isSweep ? 999 : packCarry(deep);
     const bagCap = Math.max(0, Math.min(carry, capacity() - usedCap()));
     huntState = { mode, loc, deep, isSweep, spots, bagCap, bag: [], bagUsed: 0, spent: 0,
       noise: 0, dmg: 0, flips: 0, done: false };
@@ -1675,7 +1682,8 @@
     const left = h.spots.filter(s => !s.revealed).length;
     const free = huntFree();
     const head = h.isSweep
-      ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash)}` : `背包 ${h.bagUsed}/${h.bagCap} 格（受仓库剩余空间限制）`;
+      ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash)}`
+      : `背包 ${h.bagUsed}/${h.bagCap} 格 · 随身口袋 Lv.${S.build.pack || 0}（上限 ${packCarry(h.deep)}，且受仓库剩余空间限制）`;
     showModal(`
       <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
       <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
@@ -2036,7 +2044,7 @@
     const lowMorale = S.phase === 'disaster' && v.morale < 15;
     html += vitalHTML('士气', v.morale, 100, lowMorale ? '#e05a52' : lampOn() ? '#f2a94b' : '#8892a0');
     html += statHTML('现金', '¥' + Math.floor(S.cash), '采购本钱');
-    html += statHTML('仓库', `${usedCap()}/${capacity()}`, `货架 Lv.${S.build.shelves}`, usedCap() >= capacity() ? '#e05a52' : '#f2a94b');
+    html += statHTML('仓库', `${usedCap()}/${capacity()}`, `货架 Lv.${S.build.shelves} · 口袋 Lv.${S.build.pack || 0}`, usedCap() >= capacity() ? '#e05a52' : '#f2a94b');
     html += vitalHTML('门窗耐久', S.doorHP, doorMaxHP(), S.doorHP < doorMaxHP() * 0.4 ? '#e05a52' : '#c49766', `${Math.round(S.doorHP)}/${doorMaxHP()}`);
     const defTxt = boardsDefense() + trapsDefense();
     const defSub = S.pressure > defTxt ? '尸群正在压制门窗' : '防线尚稳';
@@ -2218,7 +2226,7 @@
       const isDay = hour >= 6 && hour < 18;
       const left = 2 - (S.flags.scavCount || 0);
       let h = `<div class="panel-head"><h2>外出搜刮</h2><span>${isDay ? '白天 · 今日还可出发 ' + Math.max(0, left) + ' 次' : '夜里 · 等天亮再出门'}</span></div>
-        <div class="hint">白天趁亮出门，逐处翻箱倒柜 —— 背包格数有限，翻出的东西要挑着带，深处还藏着夹层惊喜与划伤、尸群的风险。每天最多外出 2 次。</div>`;
+        <div class="hint">白天趁亮出门，逐处翻箱倒柜 —— 背包格数由「随身口袋」决定（当前 Lv.${S.build.pack || 0}：谨慎 ${packCarry(false)} 格 / 深搜 ${packCarry(true)} 格，可在「建造」里升级多带物资），深处还藏着夹层惊喜与划伤、尸群的风险。每天最多外出 2 次。</div>`;
       for (const loc of SCOUT_LOCATIONS) {
         const riskTxt = ['', '低风险', '中风险', '高风险'][loc.risk];
         const riskCls = ['', 'good', '', 'danger'][loc.risk];
@@ -2479,7 +2487,7 @@
       <h3>灾变后怎么玩</h3>
       <div class="intro-steps">
         <div class="intro-step"><span class="n">1</span><span><b>尸潮撞门时立刻应对</b> —— 倒计时内点「补钉木板 / 投燃烧瓶 / 举灯晃眼 / 零件加固」，把抵御推满就能守住；万一没顾上点，最后几秒也会本能自动顶门。</span></div>
-        <div class="intro-step"><span class="n">2</span><span><b>翻箱倒柜地搜刮</b> —— 采购和搜刮都是逐格翻货架挑着搬：会撞上被抢空的柜台、折价清仓，也可能在夹层翻出电池零件；灾变后背包格子有限，得挑着带，深处还有划伤与尸群风险。</span></div>
+        <div class="intro-step"><span class="n">2</span><span><b>翻箱倒柜地搜刮</b> —— 采购和搜刮都是逐格翻货架挑着搬：会撞上被抢空的柜台、折价清仓，也可能在夹层翻出电池零件；灾变后背包格子有限，得挑着带（在「建造」里升级「随身口袋」能多装），深处还有划伤与尸群风险。</span></div>
         <div class="intro-step"><span class="n">3</span><span><b>随时处理屋里的突发状况</b> —— 门缝漏风、炉子冒烟、货架晃倒、门外有动静，点场景里冒出的橙色气泡动手处理，连着做好还有士气加成；叩门的人、电台信号与目标、结局都由你决定。</span></div>
       </div>
       <p>右侧标签页负责「采购 / 建造 / 合成 / 仓库 / 日志」；下方快捷栏吃喝、用药、开发电机、抢修、休息。顶部「目标」可随时看进度。<br>时间会自动流逝，可随时暂停、加速（最高 16×）或「⏭ 跳事件」快进到下一个抉择。进度自动保存在本机浏览器。</p>
@@ -2532,6 +2540,7 @@
       if (f.choreDone === undefined) f.choreDone = 0;
       if (f.allyRepair === undefined) f.allyRepair = 0;
       if (f.allyGuard === undefined) f.allyGuard = 0;
+      if (S.build.pack === undefined) S.build.pack = 0;
       if (S.chore === undefined) S.chore = null;
       if (S.choreStreak === undefined) S.choreStreak = 0;
       if (S.survivor === undefined) S.survivor = null;

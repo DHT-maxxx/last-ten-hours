@@ -150,6 +150,15 @@ const BUILDINGS = [
       { cost: { metal: 10, fuel: 3, parts: 1 }, time: 40, label: '绊线油罐', effect: '尸群压力 -10，破门概率降低' },
       { cost: { metal: 14, fuel: 4, parts: 2 }, time: 50, label: '双层警戒线', effect: '尸群压力再 -10' }
     ]
+  },
+  {
+    id: 'pack', name: '随身口袋', max: 3, pos: [396, 248, 48, 58],
+    desc: '出门前挂在门边的挎包。缝得越结实、口袋越多，一趟就能多背回些物资 —— 灾变后外出搜刮的背包格数全看它。',
+    levels: [
+      { cost: { wood: 4, metal: 2 }, time: 20, label: '帆布挎包', effect: '搜刮背包 谨慎 12→18 格 · 深搜 18→26 格' },
+      { cost: { metal: 6, parts: 2, wood: 4 }, time: 30, label: '加固行军包', effect: '搜刮背包 谨慎→26 格 · 深搜→36 格' },
+      { cost: { metal: 10, parts: 4, wood: 6 }, time: 40, label: '战术搜刮背架', effect: '搜刮背包 谨慎→36 格 · 深搜→48 格' }
+    ]
   }
 ];
 

@@ -2962,6 +2962,48 @@
         c.moveTo(tx - 3, ty + 3); c.lineTo(tx + 3, ty - 3); c.stroke();
       }
     }
+    // 随身口袋：挂在门左侧墙钉上的挎包，随等级变大、加金属扣与外袋/背架
+    if (b.pack > 0) {
+      const px = 400, py = 258, pw = 34 + b.pack * 3, ph = 30 + b.pack * 5;
+      // 墙钉与挂带
+      nail(c, px + pw / 2, py - 8);
+      c.strokeStyle = '#3a2a1c'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(px + pw / 2, py - 7);
+      c.quadraticCurveTo(px - 4, py + 2, px + 4, py + 6);
+      c.moveTo(px + pw / 2, py - 7);
+      c.quadraticCurveTo(px + pw + 4, py + 2, px + pw - 4, py + 6); c.stroke();
+      // 投影
+      c.fillStyle = 'rgba(0,0,0,0.45)';
+      c.beginPath(); c.ellipse(px + pw / 2 + 2, py + ph + 2, pw * 0.55, 4, 0, 0, 7); c.fill();
+      // 包身（做旧帆布 / Lv3 军绿战术布）
+      const pg = c.createLinearGradient(px, py, px + pw, py + ph);
+      if (b.pack >= 3) { pg.addColorStop(0, '#4a4d3a'); pg.addColorStop(0.5, '#353828'); pg.addColorStop(1, '#202217'); }
+      else { pg.addColorStop(0, '#6b4f33'); pg.addColorStop(0.5, '#523b26'); pg.addColorStop(1, '#342416'); }
+      c.fillStyle = pg; rr(c, px, py, pw, ph, 3); c.fill();
+      strokeRR(c, px, py, pw, ph, 3, 'rgba(16,11,7,0.85)', 1);
+      // 翻盖
+      c.fillStyle = b.pack >= 3 ? '#3e4130' : '#5a412a';
+      rr(c, px - 1, py, pw + 2, ph * 0.36, 2); c.fill();
+      strokeRR(c, px - 1, py, pw + 2, ph * 0.36, 2, 'rgba(16,11,7,0.8)', 0.8);
+      c.fillStyle = 'rgba(255,196,130,0.10)'; c.fillRect(px, py, pw, 2);
+      // 搭扣（Lv2 起金属扣）
+      const bx = px + pw / 2 - 2, by = py + ph * 0.32;
+      c.fillStyle = b.pack >= 2 ? '#8d989e' : '#8a6f4c'; c.fillRect(bx, by, 4, 6);
+      // 侧袋（Lv2 起）
+      if (b.pack >= 2) {
+        c.fillStyle = b.pack >= 3 ? '#3a3d2d' : '#4b3623';
+        rr(c, px + pw - 6, py + ph * 0.5, 8, ph * 0.36, 1.5); c.fill();
+        strokeRR(c, px + pw - 6, py + ph * 0.5, 8, ph * 0.36, 1.5, 'rgba(16,11,7,0.8)', 0.7);
+        c.fillStyle = 'rgba(180,190,196,0.35)'; c.fillRect(px + pw - 3, py + ph * 0.52, 2, 2);
+      }
+      // 背架/捆带（Lv3）
+      if (b.pack >= 3) {
+        c.strokeStyle = 'rgba(150,160,140,0.42)'; c.lineWidth = 1.2;
+        c.beginPath(); c.moveTo(px + 5, py + ph * 0.42); c.lineTo(px + 5, py + ph - 2);
+        c.moveTo(px + pw - 9, py + ph * 0.42); c.lineTo(px + pw - 9, py + ph - 2); c.stroke();
+      }
+      if (lit) glow(c, px + pw / 2, py + ph / 2, 26, [255, 190, 112], 0.05);
+    }
     c.restore();
   }
 
@@ -3097,6 +3139,7 @@
       { id: 'purifier',  name: '净水器', rect: [300, 296, 36, 58],   built: b.purifier > 0, kind: 'build', tag: true },
       { id: 'garden',    name: '种植箱', rect: [104, 384, 144, 62],  built: b.garden > 0, kind: 'build', tag: true },
       { id: 'generator', name: '发电机', rect: [402, 336, 52, 62],   built: b.generator > 0, kind: 'gen', tag: true },
+      { id: 'pack',      name: '随身口袋', rect: [396, 246, 48, 58],  built: b.pack > 0, kind: 'build', tag: true },
       { id: 'boards',    name: '门窗加固', rect: [456, 90, 168, 250], built: b.boards > 0, kind: 'build', tag: false, stage: CROSS_STAGES[b.boards] || '敞开' },
       { id: 'traps',     name: '警戒陷阱', rect: [398, 404, 146, 40], built: b.traps > 0, kind: 'build', tag: false }
     ];
