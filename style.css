@@ -594,6 +594,12 @@ body[data-phase="disaster"] .scene-caption {
 }
 .modal-actions button.ghost { background: transparent; border-color: var(--line); color: var(--muted); }
 .stat-big { font-family: var(--mono); font-size: 26px; color: var(--red); }
+.stat-big.endless-record { color: #ffd76a; text-shadow: 0 0 16px rgba(255,196,64,.35); }
+.endless-intro, .endless-score {
+  margin-top: 12px; padding: 10px 13px; border-radius: 6px; font-size: 12px; line-height: 1.6;
+  background: rgba(232,82,74,.09); border: 1px solid rgba(232,82,74,.32); color: var(--text);
+}
+.endless-intro b, .endless-score b { color: #ffd76a; }
 
 /* 灾变期抉择事件 / 每夜里程碑 */
 .evt-icon { font-size: 26px; line-height: 1; margin-bottom: 6px; }

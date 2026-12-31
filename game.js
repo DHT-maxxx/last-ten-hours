@@ -182,6 +182,26 @@
     return 0.40 + 0.60 * clamp(after / (SURVIVE_GOAL_DAYS * 1440), 0, 1);
   }
 
+  // 无尽模式：灾变后天数（从 0 起算）；历史最佳天数跨轮回存 localStorage
+  const ENDLESS_BEST_KEY = 'last_ten_hours_endless_best';
+  function endlessDays() {
+    return Math.max(0, (S.time - PREP_MINUTES) / 1440);
+  }
+  function endlessDayNo() {
+    return Math.floor(endlessDays()) + 1;
+  }
+  function getEndlessBest() {
+    try { return Number(localStorage.getItem(ENDLESS_BEST_KEY)) || 0; } catch (e) { return 0; }
+  }
+  function setEndlessBest(days) {
+    try { localStorage.setItem(ENDLESS_BEST_KEY, String(days)); } catch (e) {}
+  }
+  // 尸压上限：剧情期 125；无尽期随超出第 7 天的天数无上限抬升，保证最终压过任何防御
+  function pressureCap() {
+    if (!S || !S.endless) return 125;
+    return 125 + Math.max(0, endlessDays() - SURVIVE_GOAL_DAYS) * 18;
+  }
+
   // 随机天气：晴 / 雨 / 雷暴，随破败度提高恶劣天气概率
   function weatherTick() {
     if (!S.weather) S.weather = { type: 'clear', until: S.time + 60 };
@@ -286,6 +306,7 @@
       time: 0,
       speed: 1,
       phase: 'prep',           // prep | disaster | dead | victory
+      endless: false,          // 通关后进入无尽模式：尸压无上限递增，记录最长坚持天数
       deaths: m.deaths || 0,
       extraNotes: (m.extraNotes || []).slice(),
       cash: START_CASH + (m.bonusCash || 0),
@@ -526,14 +547,25 @@
         flashScreen('wave'); SFX.wave();
       }
       if (nightIndex >= 2) wave += 5 + Math.min(24, nightIndex * 4);
+      // 无尽模式：第 8 夜起每夜再来一波，且随天数无上限加码，直到防线被彻底压垮
+      if (S.endless && nightIndex >= 7) {
+        const over = nightIndex - 6;
+        wave += 18 + over * 9;
+        bigWave = true;
+        if (S.flags.endlessWaveNight !== nightIndex) {
+          S.flags.endlessWaveNight = nightIndex;
+          log(`【无尽·第 ${nightIndex + 1} 夜】尸潮比前一夜更密，墙外的影子几乎叠成了墙。`, 'warn');
+        }
+      }
     }
 
     let noise = (S.genOn ? (S.build.generator >= 2 ? 3 : 6) : 0) + 3;
     if (S.survivor) noise = Math.ceil(noise * 0.5); // 陈默把发电机哄得轻了些
     const survRelief = S.survivor ? 8 : 0;
     // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧；第 5/7 夜会压过满防御，逼你亲手守门
-    const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(30, (nightIndex - 1) * 5)) : 0;
-    const target = clamp(8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief, 0, 145);
+    const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(S.endless ? 1e9 : 30, (nightIndex - 1) * 5)) : 0;
+    const rawTarget = 8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief;
+    const target = clamp(rawTarget, 0, S.endless ? pressureCap() : 145);
     S.pressure += (target - S.pressure) * Math.min(1, 0.012 * step);
     S.stats.peakPressure = Math.max(S.stats.peakPressure, S.pressure);
     S.stats.nightPeak = Math.max(S.stats.nightPeak, S.pressure);
@@ -581,7 +613,8 @@
   }
 
   function startDefense(hd) {
-    const threat = clamp(Math.round(22 + hd.wave * 1.1 + hd.nightIndex * 6 + S.pressure * 0.24), 24, 115);
+    const threatCap = S.endless ? 115 + Math.max(0, hd.nightIndex - 6) * 16 : 115;
+    const threat = clamp(Math.round(22 + hd.wave * 1.1 + hd.nightIndex * 6 + S.pressure * 0.24), 24, threatCap);
     activeDefense = {
       threat, guard: 0, duration: 15.0, left: 15.0,
       lastAt: {}, flash: '', ended: false, touched: false, autoAt: 0
@@ -697,7 +730,7 @@
       S.inv.wood -= 1; d.guard += 18; S.doorHP = Math.min(doorMaxHP(), S.doorHP + 4);
       msg = '又钉死一块厚木板，门框稳住了！'; SFX.hammer();
     } else if (id === 'fire') {
-      S.inv.molotov -= 1; d.guard += 42; S.pressure = clamp(S.pressure - 12, 0, 125);
+      S.inv.molotov -= 1; d.guard += 42; S.pressure = clamp(S.pressure - 12, 0, pressureCap());
       msg = '火光腾起，最前面那一片影子被逼退了！'; SFX.fire(); flashScreen('wave');
     } else if (id === 'lamp') {
       S.inv.fuel = Math.max(0, S.inv.fuel - 0.15); d.guard += 12; S.vitals.morale = clamp(S.vitals.morale + 3, 0, 100);
@@ -740,21 +773,21 @@
     const ratio = clamp(d.guard / d.threat, 0, 1.4);
     let title, text, cls = '';
     if (ratio >= 1) {
-      S.pressure = clamp(S.pressure - 28, 0, 125);
+      S.pressure = clamp(S.pressure - 28, 0, pressureCap());
       S.doorHP = Math.min(doorMaxHP(), S.doorHP + 8);
       S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100);
       title = '守住了！';
       text = '门板扛住了这一波，你趁间隙把松动的钉子又敲实了几下。屋里那盏灯还亮着。';
       SFX.goal();
     } else if (ratio >= 0.6) {
-      S.pressure = clamp(S.pressure - 16, 0, 125);
+      S.pressure = clamp(S.pressure - 16, 0, pressureCap());
       S.doorHP = Math.max(1, S.doorHP - (1 - ratio) * 16);
       S.vitals.morale = clamp(S.vitals.morale + 2, 0, 100);
       title = '勉强顶住';
       text = '门被撞得晃了几下，木屑簌簌往下掉，但终究没被撕开。你扶着门喘了口气。';
       SFX.defend();
     } else {
-      S.pressure = clamp(S.pressure - 6, 0, 125);
+      S.pressure = clamp(S.pressure - 6, 0, pressureCap());
       const dmg = 14 + (1 - ratio) * 26;
       S.doorHP -= dmg;
       S.vitals.health = clamp(S.vitals.health - 6, 0, 100);
@@ -856,7 +889,7 @@
           apply: () => { S.inv.parts -= 1; S.genOn = true; return '换过零件，发动机重新平稳地震动起来，灯也稳了。'; } },
         { label: '凑合用金属加固', hint: '金属×2 · 尸压+8', tone: 'warn',
           cond: () => S.inv.metal >= 2,
-          apply: () => { S.inv.metal -= 2; S.pressure = clamp(S.pressure + 8, 0, 125); return '勉强箍紧了，机器还在转，可这动静把街上的东西都引过来了。'; } },
+          apply: () => { S.inv.metal -= 2; S.pressure = clamp(S.pressure + 8, 0, pressureCap()); return '勉强箍紧了，机器还在转，可这动静把街上的东西都引过来了。'; } },
         { label: '干脆停机静默', hint: '关灯降噪 · 省油', tone: 'warn',
           apply: () => { S.genOn = false; return '你拉下闸刀，屋子暗下来，也安静下来。'; } }
       ]
@@ -886,10 +919,10 @@
       choices: [
         { label: '连夜加固门窗', hint: '木材×4 金属×2 · 门耐久回满、尸压-18', tone: 'good',
           cond: () => S.inv.wood >= 4 && S.inv.metal >= 2,
-          apply: () => { S.inv.wood -= 4; S.inv.metal -= 2; S.doorHP = doorMaxHP(); S.pressure = clamp(S.pressure - 18, 0, 125); return '又钉了两道横梁，门窗重新严丝合缝，尸群撞了两下便退开。'; } },
+          apply: () => { S.inv.wood -= 4; S.inv.metal -= 2; S.doorHP = doorMaxHP(); S.pressure = clamp(S.pressure - 18, 0, pressureCap()); return '又钉了两道横梁，门窗重新严丝合缝，尸群撞了两下便退开。'; } },
         { label: '扔燃烧瓶逼退', hint: '燃烧瓶×1 · 尸压-32 士气+8', tone: 'good',
           cond: () => S.inv.molotov >= 1,
-          apply: () => { S.inv.molotov -= 1; S.pressure = clamp(S.pressure - 32, 0, 125); S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100); return '火光腾起，尸群被逼退半条街，你喘了口气。'; } },
+          apply: () => { S.inv.molotov -= 1; S.pressure = clamp(S.pressure - 32, 0, pressureCap()); S.vitals.morale = clamp(S.vitals.morale + 8, 0, 100); return '火光腾起，尸群被逼退半条街，你喘了口气。'; } },
         { label: '熄火屏息硬扛', hint: '关发电机 · 噪音降低', tone: 'warn',
           apply: () => { S.genOn = false; return '你关掉发电机，屏住呼吸，等它们慢慢走过去。'; } }
       ]
@@ -931,7 +964,7 @@
       text: '隔壁老楼塌了半边，露出一间上锁的储物间。撬开它动静不小，但里面多半还留着上一户人家的存货。',
       choices: [
         { label: '撬开搬空', hint: '食物/燃料/燃烧瓶 · 尸压+10', tone: 'good',
-          apply: () => { S.inv.food += 3; S.inv.water += 2; S.inv.fuel += 2; S.inv.molotov += 1; S.pressure = clamp(S.pressure + 10, 0, 125); return '撬锁的声响招来几只游荡者，但你抢回罐头×3、水×2、燃料×2 和一只燃烧瓶。'; } },
+          apply: () => { S.inv.food += 3; S.inv.water += 2; S.inv.fuel += 2; S.inv.molotov += 1; S.pressure = clamp(S.pressure + 10, 0, pressureCap()); return '撬锁的声响招来几只游荡者，但你抢回罐头×3、水×2、燃料×2 和一只燃烧瓶。'; } },
         { label: '谨慎只拿门口的', hint: '少量物资 · 无noise', tone: 'good',
           apply: () => { S.inv.food += 1; S.inv.wood += 3; return '只从门缝够到罐头×1 和几块木料，没惊动什么。'; } },
         { label: '算了，不冒险', hint: '无消耗', tone: 'info',
@@ -1058,14 +1091,20 @@
     const flavor = breaches === 0
       ? '天亮了。门窗还严严实实地守着，屋里那盏灯没灭。你靠着墙坐下来，听了一会儿外面的动静。'
       : '天亮了。门窗上有新添的抓痕，你重新钉好木板，把手心的血擦干净。至少，又熬过了一夜。';
-    log(`【第 ${nightNo} 夜守住】尸压峰值 ${peak}${breaches ? ` · 破门 ${breaches} 次` : ' · 门窗未破'}，士气 +${bonus}。`, 'good');
+    const endlessRec = S.endless && endlessDays() > getEndlessBest();
+    if (endlessRec) setEndlessBest(endlessDays());
+    const endlessTxt = S.endless
+      ? `<p class="endless-score">☠️ 无尽第 ${endlessDayNo()} 天${endlessRec ? ' · <b>刷新最长纪录！</b>' : ''} · 尸潮仍在加码，明天只会更凶。</p>`
+      : '';
+    log(`【第 ${nightNo} 夜守住】尸压峰值 ${peak}${breaches ? ` · 破门 ${breaches} 次` : ' · 门窗未破'}，士气 +${bonus}${S.endless ? ` · 无尽第 ${endlessDayNo()} 天` : ''}。`, 'good');
     prevSpeed = S.speed;
     S.speed = 0;
     modalLocked = true;
     showModal(`
-      <div class="evt-icon">🌅</div>
+      <div class="evt-icon">${S.endless ? '☠️' : '🌅'}</div>
       <h2>第 ${nightNo} 夜 · 守住了</h2>
-      <p class="quote">${flavor}</p>
+      <p class="quote">${S.endless ? '又一夜没等到救援。窗外的影子比昨天更密，但你还在。' : flavor}</p>
+      ${endlessTxt}
       <div class="milestone-stats">
         <span>本夜尸压峰值 <b>${peak}</b></span>
         <span>破门 <b>${breaches}</b> 次</span>
@@ -1127,12 +1166,24 @@
       : '还没等到灾变';
     const v = S.vitals;
     const status = `临终状态：饱腹 ${Math.round(v.hunger)} · 口渴 ${Math.round(v.thirst)} · 生命 ${Math.round(v.health)} · 士气 ${Math.round(v.morale)} · 门窗 ${Math.round(S.doorHP)}/${doorMaxHP()}`;
+    let endlessHTML = '';
+    if (S.endless) {
+      const days = endlessDays();
+      const bestBefore = getEndlessBest();
+      const isRecord = days > bestBefore;
+      if (isRecord) setEndlessBest(days);
+      const best = Math.max(days, bestBefore);
+      endlessHTML = `
+        <div class="stat-big endless-record">${isRecord ? '🏆 无尽模式新纪录！' : '无尽模式结束'}</div>
+        <p class="endless-score">本次坚持：<b>第 ${endlessDayNo()} 天</b>（灾变后 ${days.toFixed(1)} 天） · 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>（${best.toFixed(1)} 天）</p>`;
+    }
     showModal(`
       <h2>你又死了一次</h2>
       <p class="quote"><b>死因：${cause}</b><br>门窗的木屑混着血，窗外那些东西还在慢慢走。<br>然后，时间倒流了。</p>
       <p class="death-status">${status}</p>
       <div class="stat-big">死亡次数 ${S.deaths + 1}</div>
       <p>本次存活：${survived} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length}</p>
+      ${endlessHTML}
       <p>但这一次，你带回了更完整的记忆。<b>又一条前世预言被点亮，且重生资金 +¥100。</b></p>
       <div class="modal-actions"><button id="btn-respawn">回到十小时前</button></div>
     `);
@@ -1169,19 +1220,34 @@
     S.flags.victory = true;
     const ending = ENDINGS.find(e => e.cond(S)) || ENDINGS[ENDINGS.length - 1];
     log(`【黎明 · ${ending.title}】第七天清晨，救援直升机掠过楼顶，循着那盏没灭的灯找到了你。`, 'good');
+    const best = getEndlessBest();
     showModal(`
       <div class="evt-icon">🌅</div>
       <h2>黎明 · ${ending.title}</h2>
       <p class="quote">${ending.text}</p>
       <p>死亡次数：${S.deaths} · 门窗加固：Lv.${S.build.boards} · 已点亮的预言：${countOpenNotes()} / ${PROPHECIES.length} · 达成目标：${(S.goalsDone || []).length}/${GOALS.length}</p>
+      <p class="endless-intro">💀 <b>无尽模式</b>：救援来过一次，可你若想留在这盏灯下继续熬，尸潮会一天比一天凶、没有尽头 —— 看最多能撑到第几天。${best > 0 ? ` 历史最佳：<b>第 ${Math.floor(best) + 1} 天</b>。` : ''}</p>
       <div class="modal-actions">
-        <button class="ghost" id="btn-continue">继续无尽生存</button>
-        <button id="btn-newgame">再活一次</button>
+        <button class="ghost" id="btn-continue">进入无尽模式 · 挑战极限</button>
+        <button id="btn-newgame">带着记忆再活一次</button>
       </div>
     `, 'milestone');
     SFX.victory();
-    $('btn-continue').onclick = () => { S.phase = 'disaster'; S.speed = 1; closeModal(); renderAll(); };
+    $('btn-continue').onclick = () => startEndless();
     $('btn-newgame').onclick = () => { closeModal(); newGame({ deaths: S.deaths, extraNotes: S.extraNotes, bonusCash: 0 }); };
+    save();
+  }
+
+  function startEndless() {
+    S.endless = true;
+    S.phase = 'disaster';
+    S.flags.victory = true;
+    S.speed = 1;
+    modalLocked = false;
+    closeModal();
+    log('【无尽模式】直升机盘旋过后，你选择留下来守着这盏灯。门外的尸群不会散，只会一天比一天多……', 'warn');
+    toast('无尽模式开启：尸潮无上限递增，看你能撑到第几天。');
+    renderAll();
     save();
   }
 
@@ -1300,7 +1366,7 @@
     if (item === 'water')  { v.thirst = clamp(v.thirst + 34, 0, 100); log('喝了水。'); }
     if (item === 'meds')   { v.health = clamp(v.health + 38, 0, 100); v.morale = clamp(v.morale + 5, 0, 100); log('服下药物，伤口和发烧都压住了。', 'good'); }
     if (item === 'molotov') {
-      S.pressure = clamp(S.pressure - 32, 0, 110);
+      S.pressure = clamp(S.pressure - 32, 0, pressureCap());
       S.doorHP = Math.min(doorMaxHP(), S.doorHP + 20);
       v.morale = clamp(v.morale + 8, 0, 100);
       log('一只燃烧瓶砸向窗外，火光把尸群逼退了几步。', 'good');
@@ -1614,7 +1680,7 @@
         for (const g of gains) S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
         S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
         const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
-        S.pressure = clamp(S.pressure + noise, 0, 125);
+        S.pressure = clamp(S.pressure + noise, 0, pressureCap());
         if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
         if (gains.length) lootPopup(loc.name + '带回', gains);
         const desc = h.dmg > 0
@@ -1636,8 +1702,8 @@
     leak: {
       icon: '🔨', name: '门缝漏风', x: 52, y: 50, need: 5, dur: 11, tapTxt: '钉紧木板',
       desc: '门板被撞松了一道缝，冷风夹着低吼往里灌。趁它没被撕开，赶紧钉死！',
-      ok: () => { S.doorHP = clamp(S.doorHP + 12, 0, doorMaxHP()); S.pressure = clamp(S.pressure - 8, 0, 125); return '把松掉的木板重新钉死，门又严实了（门窗耐久 +12、尸压 -8）。'; },
-      fail: () => { S.doorHP = clamp(S.doorHP - 8, 0, doorMaxHP()); S.pressure = clamp(S.pressure + 6, 0, 125); return '没来得及补上，门缝越裂越大（门窗耐久 -8、尸压 +6）。'; }
+      ok: () => { S.doorHP = clamp(S.doorHP + 12, 0, doorMaxHP()); S.pressure = clamp(S.pressure - 8, 0, pressureCap()); return '把松掉的木板重新钉死，门又严实了（门窗耐久 +12、尸压 -8）。'; },
+      fail: () => { S.doorHP = clamp(S.doorHP - 8, 0, doorMaxHP()); S.pressure = clamp(S.pressure + 6, 0, pressureCap()); return '没来得及补上，门缝越裂越大（门窗耐久 -8、尸压 +6）。'; }
     },
     smoke: {
       icon: '🔥', name: '炉子冒烟', x: 37, y: 74, need: 5, dur: 11, tapTxt: '压住火苗',
@@ -1664,9 +1730,9 @@
       desc: '门外的脚步忽然停住了，贴着门板一动不动。它在听，你也在听。',
       choices: [
         { label: '贴猫眼窥视', hint: '看清来的是不是活人 · 士气+3', apply: () => { S.vitals.morale = clamp(S.vitals.morale + 3, 0, 100); return '不是人，是只被栅栏卡住的野狗，挣扎几下走开了。你松了口气。'; } },
-        { label: '屏住呼吸不动', hint: '不耗物资 · 尸压-6', apply: () => { S.pressure = clamp(S.pressure - 6, 0, 125); return '你连呼吸都放轻，那东西在门外嗅了半晌，慢慢踱开了。'; } },
+        { label: '屏住呼吸不动', hint: '不耗物资 · 尸压-6', apply: () => { S.pressure = clamp(S.pressure - 6, 0, pressureCap()); return '你连呼吸都放轻，那东西在门外嗅了半晌，慢慢踱开了。'; } },
         { label: '扔只东西引开', hint: '金属/木料×1 · 尸压-14 士气+5', cond: () => (S.inv.wood || 0) >= 1 || (S.inv.metal || 0) >= 1,
-          apply: () => { const k = (S.inv.metal || 0) >= 1 ? 'metal' : 'wood'; S.inv[k] -= 1; S.pressure = clamp(S.pressure - 14, 0, 125); S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return `你把一块${ITEMS[k].name}甩向街对面，影子循着声响扑了过去，门前安静下来。`; } }
+          apply: () => { const k = (S.inv.metal || 0) >= 1 ? 'metal' : 'wood'; S.inv[k] -= 1; S.pressure = clamp(S.pressure - 14, 0, pressureCap()); S.vitals.morale = clamp(S.vitals.morale + 5, 0, 100); return `你把一块${ITEMS[k].name}甩向街对面，影子循着声响扑了过去，门前安静下来。`; } }
       ]
     }
   };
@@ -1864,13 +1930,23 @@
       const d = Math.floor(after / 1440) + 1;
       const h = Math.floor((after % 1440) / 60);
       const m = Math.floor(after % 60);
-      $('clock-label').textContent = '灾变后已存活';
-      $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
-      const goalPct = Math.floor(clamp((S.time - PREP_MINUTES) / (SURVIVE_GOAL_DAYS * 1440), 0, 1) * 100);
-      $('clock-pct').textContent = S.phase === 'victory' ? '已获救' : `黎明 ${goalPct}%`;
-      $('clock-sub').textContent = S.phase === 'victory' ? '已等到黎明' : `距离黎明还有 ${Math.max(0, SURVIVE_GOAL_DAYS - d + 1)} 天`;
-      el.className = 'clock-block ' + (S.phase === 'victory' ? 'safe' : 'danger');
-      $('scene-badge').textContent = '灾变降临 · ' + timeLabel(S.time);
+      if (S.endless) {
+        const best = getEndlessBest();
+        $('clock-label').textContent = '无尽 · 已坚持';
+        $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+        $('clock-pct').textContent = `尸压 ${Math.round(S.pressure)} · 最佳第 ${best > 0 ? Math.floor(best) + 1 : d} 天`;
+        $('clock-sub').textContent = '尸潮无上限递增 · 撑到最后一刻';
+        el.className = 'clock-block danger';
+        $('scene-badge').textContent = '无尽模式 · ' + timeLabel(S.time);
+      } else {
+        $('clock-label').textContent = '灾变后已存活';
+        $('clock-value').textContent = `第 ${d} 天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+        const goalPct = Math.floor(clamp((S.time - PREP_MINUTES) / (SURVIVE_GOAL_DAYS * 1440), 0, 1) * 100);
+        $('clock-pct').textContent = S.phase === 'victory' ? '已获救' : `黎明 ${goalPct}%`;
+        $('clock-sub').textContent = S.phase === 'victory' ? '已等到黎明' : `距离黎明还有 ${Math.max(0, SURVIVE_GOAL_DAYS - d + 1)} 天`;
+        el.className = 'clock-block ' + (S.phase === 'victory' ? 'safe' : 'danger');
+        $('scene-badge').textContent = '灾变降临 · ' + timeLabel(S.time);
+      }
     }
     document.querySelectorAll('#speed-group button').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.speed) === S.speed);
@@ -2267,7 +2343,12 @@
       S.flags = S.flags || {};
       S.warns = S.warns || {};
       if (S.flags.lastBreachAt === undefined) S.flags.lastBreachAt = -9999;
-      if (S.flags.victory === undefined && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) S.flags.victory = true;
+      // 旧存档：通关后若已越过第 7 天，视为进入无尽（避免尸压被重新封顶、重复弹结局）
+      if (S.flags.victory === undefined && S.time >= PREP_MINUTES + SURVIVE_GOAL_DAYS * 1440) {
+        S.flags.victory = true;
+        if (S.endless === undefined) S.endless = true;
+      }
+      if (S.endless === undefined) S.endless = false;
       // 旧存档补齐节奏系统字段
       if (!S.event) S.event = { nextAt: S.time + rnd(360, 540), lastId: null, count: 0 };
       if (!S.stats) S.stats = { peakPressure: 0, nightPeak: 0, nightBreaches: 0, lastMilestone: 0, lastEventId: null };
