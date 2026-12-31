@@ -410,9 +410,9 @@
   }
 
   /* -------------------- 核心时间推进 -------------------- */
-  function busyAction(label, minutes, onDone) {
+  function busyAction(label, minutes, onDone, note) {
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return false; }
-    S.busy = { label, total: minutes, remain: minutes, onDone };
+    S.busy = { label, total: minutes, remain: minutes, onDone, note };
     renderAll();
     return true;
   }
@@ -1592,6 +1592,7 @@
         const [lo, hi] = loc.haul[item];
         let n = Math.floor(rnd(lo, hi + 1));
         n = deep ? Math.round(n * 1.5) : Math.max(lo, Math.round(n * 0.8));
+        if (n <= 0) { s.kind = 'empty'; return s; }
         s.n = n;
         // 夹层惊喜：偶尔翻出额外紧俏物
         if (Math.random() < (deep ? 0.24 : 0.13)) {
@@ -1752,36 +1753,36 @@
     const loc = h.loc, isSweep = h.isSweep, deep = h.deep;
     huntState = null;
     unlockModal();
-    // 往返耗时以 busyAction 体现，物资在完成后入账（与既有节奏一致）
-    busyAction(`${isSweep ? '在' + loc.name + '扫货' : '外出搜刮：' + loc.name}`, isSweep ? loc.time + 10 : loc.time, () => {
-      if (isSweep) {
-        S.cash -= totalCost;
-        for (const g of gains) {
-          S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
-          S.stock[loc.id][g.item] = Math.max(0, (S.stock[loc.id][g.item] || 0) - g.n);
-        }
-        S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
-        if (gains.length) lootPopup(`从${loc.name}搬回`, gains);
-        log(`从${loc.name}翻找搬回 ${summary || '空手一趟'}，花去 ¥${totalCost}。`, gains.length ? 'good' : '');
-      } else {
-        for (const g of gains) S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
-        S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
-        const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
-        S.pressure = clamp(S.pressure + noise, 0, pressureCap());
-        if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
-        if (gains.length) lootPopup(loc.name + '带回', gains);
-        const desc = h.dmg > 0
-          ? `翻找时受了伤（生命 -${h.dmg}），动静也招来些东西（尸压 +${noise}），好歹带回了 ${summary || '一点零碎'}。`
-          : deep ? `一路翻到最里间，背回 ${summary || '空手一趟'}（尸压 +${noise}）。`
-            : `贴着墙根翻了几处，带回 ${summary || '空手一趟'}（尸压 +${noise}）。`;
-        log(`【搜刮·${loc.name}】${desc}`, h.dmg > 0 ? 'warn' : 'good');
-        toast(desc);
-        checkGoals();
+    // 点「收工回屋 / 搬回家」即刻入账：不再把物资挂在延时回调里，避免弹窗中断或读档丢函数导致「搜到了却没带回」
+    if (isSweep) {
+      S.cash -= totalCost;
+      for (const g of gains) {
+        S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
+        S.stock[loc.id][g.item] = Math.max(0, (S.stock[loc.id][g.item] || 0) - g.n);
       }
-      renderAll();
-      save();
-      if (S.vitals.health <= 0) die('外出搜刮时伤重不治');
-    });
+      S.vitals.energy = clamp(S.vitals.energy - 9, 0, 100);
+      if (gains.length) lootPopup(`从${loc.name}搬回`, gains);
+      log(`从${loc.name}翻找搬回 ${summary || '空手一趟'}，花去 ¥${totalCost}。`, gains.length ? 'good' : '');
+    } else {
+      for (const g of gains) S.inv[g.item] = (S.inv[g.item] || 0) + g.n;
+      S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
+      const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
+      S.pressure = clamp(S.pressure + noise, 0, pressureCap());
+      if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
+      if (gains.length) lootPopup(loc.name + '带回', gains);
+      const desc = h.dmg > 0
+        ? `翻找时受了伤（生命 -${h.dmg}），动静也招来些东西（尸压 +${noise}），好歹带回了 ${summary || '一点零碎'}。`
+        : deep ? `一路翻到最里间，背回 ${summary || '空手一趟'}（尸压 +${noise}）。`
+          : `贴着墙根翻了几处，带回 ${summary || '空手一趟'}（尸压 +${noise}）。`;
+      log(`【搜刮·${loc.name}】${desc}`, h.dmg > 0 ? 'warn' : 'good');
+      toast(desc);
+      checkGoals();
+    }
+    // 往返耗时只作节奏占位（不再承载入账）；读档后即使回调丢失也不影响已到手的物资
+    busyAction(`${isSweep ? '在' + loc.name + '扫货' : '外出搜刮：' + loc.name}`, isSweep ? loc.time + 10 : loc.time, () => { renderAll(); }, '物资已入账 · 返程休整中');
+    renderAll();
+    save();
+    if (S.vitals.health <= 0) die('外出搜刮时伤重不治');
   }
 
   /* -------------------- 应急小活儿：灾变后随时可动手的场景待办 -------------------- */
@@ -2074,7 +2075,7 @@
       const leftMin = Math.ceil(S.busy.remain);
       $('busy-bar-label').textContent = '正在：' + S.busy.label;
       $('busy-bar-pct').textContent = pct + '%';
-      $('busy-bar-left').textContent = `还剩 ${leftMin} 分钟 · 完成后自动入账`;
+      $('busy-bar-left').textContent = `还剩 ${leftMin} 分钟 · ${S.busy.note || '完成后自动入账'}`;
       $('busy-bar-fill').style.width = pct + '%';
       busyBar.classList.remove('hidden');
     } else {
@@ -2427,6 +2428,7 @@
       if (!d || !d.inv || !d.build || typeof d.time !== 'number') return false;
       S = d;
       S.speed = 1;
+      const hadBusy = !!S.busy;
       S.busy = null; // 不恢复未完成的动作
       if (S.tab === 'drone') S.tab = 'build'; // 无人机系统已移除，旧存档标签兜底
       if (S.craftStation !== 'stove') S.craftStation = 'bench';
@@ -2466,6 +2468,7 @@
       clearInterval(choreTimer); choreTimer = null; choreState = null;
       clearInterval(eventAutoTimer); eventAutoTimer = null;
       huntState = null;
+      if (hadBusy) save(); // 读档已把 S.busy 置空，回写清掉存档里的残留忙碌字段（其 onDone 回调本就无法序列化）
       spawnZeds(); // 读档时重建丧尸实例，避免渲染中断
       return true;
     } catch (e) { return false; }

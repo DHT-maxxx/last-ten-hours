@@ -2526,31 +2526,38 @@
       const depth = z.depth || 0;                // 0 远 .. 3 近
       const frac = hash(i * 2.3 + 0.7);
       const bx = 636 + frac * 252;
-      const drift = Math.sin(now * 0.0005 * z.speed + z.phase) * (7 + depth * 3);
-      const x = clamp(bx + drift, 630, 894);
+      // 真·持续游荡：三角波匀速来回走，到端点转身，每只领地/周期/起步相位都错开
+      const travel = 18 + depth * 8 + hash(i * 3.7) * 14;
+      const period = 5600 / (z.speed || 0.7);   // ms 走完半程，肉眼可见的步速
+      const cyc = ((now + z.phase * 1300) % period) / period * 2; // 0..2
+      const tri = cyc < 1 ? cyc : 2 - cyc;       // 0→1→0
+      const dir = cyc < 1 ? 1 : -1;              // 行进朝向
+      const x = clamp(bx - travel + tri * travel * 2, 628, 894);
       const y = 300 + depth * 34 + hash(i * 4.1) * 20 + press * 8;
       const s = (0.55 + depth * 0.22) * (z.size || 1);
-      const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 2.4 * s;
+      const gait = now * 0.0065 * (z.speed || 0.7) + z.phase * 3; // 步频与位移同步
+      const bob = Math.abs(Math.sin(gait)) * 1.8 * s;             // 走路上下起伏
+      const sway = Math.sin(gait) * 2.8 * s;                      // 身体左右摇晃
       const alpha = (disaster ? 0.62 + 0.26 * k : 0.26 + 0.16 * k) * (0.6 + depth * 0.12);
       const col = disaster ? [22, 14, 15] : [34, 34, 38];
       c.globalAlpha = clamp(alpha, 0, 0.94);
       c.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
       c.strokeStyle = c.fillStyle; c.lineCap = 'round';
-      // 躯干 + 头 + 前伸双臂 + 迈步双腿
-      c.beginPath(); c.ellipse(x + sway * 0.3, y - 11 * s, 4.6 * s, 11 * s, 0.12, 0, 7); c.fill();
-      c.beginPath(); c.arc(x + sway * 0.5, y - 24 * s, 4.3 * s, 0, 7); c.fill();
+      // 躯干 + 头 + 朝行进方向前伸的双臂 + 交替迈步的双腿
+      c.beginPath(); c.ellipse(x + sway * 0.3, y - 11 * s - bob, 4.6 * s, 11 * s, 0.12 * dir, 0, 7); c.fill();
+      c.beginPath(); c.arc(x + sway * 0.5 + dir * 0.8 * s, y - 24 * s - bob, 4.3 * s, 0, 7); c.fill();
       c.lineWidth = 2.1 * s;
-      const reach = Math.sin(now * 0.003 * z.speed + z.phase) * 1.6 * s;
-      c.beginPath(); c.moveTo(x - 3 * s, y - 16 * s); c.lineTo(x - 7 * s, y - 11 * s - reach); c.stroke();
-      c.beginPath(); c.moveTo(x + 3 * s, y - 16 * s); c.lineTo(x + 7 * s, y - 11 * s + reach); c.stroke();
-      const step = Math.sin(now * 0.004 * z.speed + z.phase) * 2.6 * s;
+      const reach = Math.sin(gait + 0.9) * 2.4 * s;
+      c.beginPath(); c.moveTo(x - 2 * s, y - 16 * s - bob); c.lineTo(x - 5 * s + dir * 4 * s, y - 11 * s - bob - reach); c.stroke();
+      c.beginPath(); c.moveTo(x + 3 * s, y - 16 * s - bob); c.lineTo(x + dir * 9 * s, y - 12 * s - bob + reach); c.stroke();
+      const step = Math.sin(gait) * 4.4 * s;
       c.lineWidth = 2.5 * s;
-      c.beginPath(); c.moveTo(x - 1, y); c.lineTo(x - 2 + step, y + 9 * s); c.stroke();
-      c.beginPath(); c.moveTo(x + 1, y); c.lineTo(x + 2 - step, y + 9 * s); c.stroke();
+      c.beginPath(); c.moveTo(x - 1, y - bob); c.lineTo(x - 2 + step, y + 9 * s); c.stroke();
+      c.beginPath(); c.moveTo(x + 1, y - bob); c.lineTo(x + 2 - step, y + 9 * s); c.stroke();
       // 火光微弱侧逆光（只在朝火一侧勾一缕暖边，避免头顶出现一圈"光环"）
       if (disaster && k > 0.25) {
         c.strokeStyle = `rgba(255,140,68,${0.12 + 0.18 * k})`; c.lineWidth = 0.8;
-        c.beginPath(); c.arc(x + sway * 0.5, y - 24 * s, 4.3 * s, Math.PI * 1.15, Math.PI * 1.75); c.stroke();
+        c.beginPath(); c.arc(x + sway * 0.5, y - 24 * s - bob, 4.3 * s, Math.PI * 1.15, Math.PI * 1.75); c.stroke();
       }
     }
     // 高压尸群：贴着断墙外侧拍打的近景尸脸与手掌（落在室外带内，不压门框）
@@ -2572,9 +2579,10 @@
         c.beginPath(); c.arc(cx + 3.5, cy - 4, 0.85, 0, 7); c.fill();
         c.fillStyle = 'rgba(6,3,4,0.9)';
         c.beginPath(); c.ellipse(cx, cy + 4, 2.8, 3.8, 0, 0, 7); c.fill();
-        // 拍门手掌
-        const hx = cx - 18, hy = cy + 10 + Math.sin(now * 0.004 + j) * 1.5;
-        c.strokeStyle = 'rgba(255,128,64,0.45)'; c.lineWidth = 1.3;
+        // 拍门手掌：抬手→猛拍的周期动作
+        const slap = Math.pow(Math.max(0, Math.sin(now * 0.0065 + j * 2.1)), 3);
+        const hx = cx - 18, hy = cy + 12 - slap * 7;
+        c.strokeStyle = `rgba(255,128,64,${0.35 + 0.35 * slap})`; c.lineWidth = 1.3;
         c.fillStyle = 'rgba(24,16,18,0.92)';
         c.beginPath(); c.ellipse(hx, hy, 4.5, 6, 0, 0, 7); c.fill(); c.stroke();
       }
@@ -3029,16 +3037,29 @@
       const z = zeds && zeds[i]; if (!z) continue;
       const depth = z.depth || 0;
       const ds = (0.8 + depth * 0.3) * (z.size || 1);
-      const zx = cx - R + 22 + hash(i * 2.3 + 0.7) * (R * 2 - 44) + Math.sin(now * 0.0008 * z.speed + z.phase) * 8;
+      const zBase = cx - R + 26 + hash(i * 2.3 + 0.7) * (R * 2 - 52);
+      const travel = 10 + depth * 4;
+      const period = 5600 / (z.speed || 0.7);
+      const cyc = ((now + z.phase * 1300) % period) / period * 2;
+      const tri = cyc < 1 ? cyc : 2 - cyc;
+      const zdir = cyc < 1 ? 1 : -1;
+      const zx = clamp(zBase - travel + tri * travel * 2, cx - R + 20, cx + R - 20);
       const zy = cy + R * 0.58 - (3 - depth) * 9 + press * 6;
-      const sway = Math.sin(now * 0.003 * z.speed + z.phase) * 3 * ds;
+      const gait = now * 0.0065 * (z.speed || 0.7) + z.phase * 3;
+      const bob = Math.abs(Math.sin(gait)) * 1.6 * ds;
+      const sway = Math.sin(gait) * 3 * ds;
       c.globalAlpha = 0.74;
       c.fillStyle = '#120e10';
-      c.beginPath(); c.ellipse(zx + sway * 0.3, zy - 11 * ds, 6 * ds, 15 * ds, 0.1, 0, 7); c.fill();
-      c.beginPath(); c.arc(zx + sway * 0.5, zy - 28 * ds, 5.2 * ds, 0, 7); c.fill();
+      c.beginPath(); c.ellipse(zx + sway * 0.3, zy - 11 * ds - bob, 6 * ds, 15 * ds, 0.1 * zdir, 0, 7); c.fill();
+      c.beginPath(); c.arc(zx + sway * 0.5 + zdir * ds, zy - 28 * ds - bob, 5.2 * ds, 0, 7); c.fill();
+      c.strokeStyle = '#120e10'; c.lineWidth = 1.6 * ds; c.lineCap = 'round';
+      const zStep = Math.sin(gait) * 4 * ds;
+      c.beginPath(); c.moveTo(zx - 1, zy - bob); c.lineTo(zx - 2 + zStep, zy + 8 * ds); c.stroke();
+      c.beginPath(); c.moveTo(zx + 1, zy - bob); c.lineTo(zx + 2 - zStep, zy + 8 * ds); c.stroke();
+      c.beginPath(); c.moveTo(zx + 3 * ds, zy - 18 * ds - bob); c.lineTo(zx + zdir * 11 * ds, zy - 15 * ds - bob + Math.sin(gait) * 2 * ds); c.stroke();
       if (disaster) {
         c.strokeStyle = 'rgba(255,132,64,0.24)'; c.lineWidth = 0.9;
-        c.beginPath(); c.arc(zx + sway * 0.5, zy - 28 * ds, 5.2 * ds, Math.PI * 1.15, Math.PI * 1.75); c.stroke();
+        c.beginPath(); c.arc(zx + sway * 0.5, zy - 28 * ds - bob, 5.2 * ds, Math.PI * 1.15, Math.PI * 1.75); c.stroke();
       }
     }
     // 镜片内雨丝（外面暴雨，屋里干爽）
