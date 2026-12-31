@@ -1387,12 +1387,13 @@
     const total = n * price;
     S.cash -= total;
     S.stock[locId][item] -= n;
-    busyAction(`去${loc.name}搬回 ${ITEMS[item].name}×${n}`, loc.time, () => {
-      S.inv[item] += n;
-      S.vitals.energy = clamp(S.vitals.energy - 5, 0, 100);
-      lootPopup(`从${loc.name}搬回`, [{ item, n }]);
-      log(`从${loc.name}搬回 ${ITEMS[item].name}×${n}，花去 ¥${total}。`, 'good');
-    });
+    // 即时入账：结果不挂在可中断/读档丢失的延时回调里，避免"付了钱货却没了"
+    S.inv[item] += n;
+    S.vitals.energy = clamp(S.vitals.energy - 5, 0, 100);
+    lootPopup(`从${loc.name}搬回`, [{ item, n }]);
+    log(`从${loc.name}搬回 ${ITEMS[item].name}×${n}，花去 ¥${total}。`, 'good');
+    busyAction(`去${loc.name}搬回 ${ITEMS[item].name}×${n}`, loc.time, () => { renderAll(); }, '已入账 · 返程休整中');
+    save();
   }
 
   function sweep(locId) {
@@ -1413,13 +1414,14 @@
     const spec = b.levels[lv];
     if (!canAfford(spec.cost)) { toast('材料不够，先去采购或合成。'); return; }
     pay(spec.cost);
-    busyAction(`改造：${spec.label}`, spec.time, () => {
-      S.build[id]++;
-      if (id === 'boards') S.doorHP = doorMaxHP();
-      if (id === 'generator') S.genOn = true;
-      if (id === 'lamp') S.genOn = true;
-      log(`【改造】${b.name}升至 Lv.${S.build[id]}（${spec.label}）：${spec.effect}`, 'good');
-    });
+    // 即时升级：改造结果不挂在延时回调里，避免读档后"扣了材料却没升成"
+    S.build[id]++;
+    if (id === 'boards') S.doorHP = doorMaxHP();
+    if (id === 'generator') S.genOn = true;
+    if (id === 'lamp') S.genOn = true;
+    log(`【改造】${b.name}升至 Lv.${S.build[id]}（${spec.label}）：${spec.effect}`, 'good');
+    busyAction(`改造：${spec.label}`, spec.time, () => { renderAll(); }, '已完成 · 收尾中');
+    save();
   }
 
   function craft(id) {
@@ -1435,12 +1437,13 @@
     }
     if (!canAfford(r.cost)) { toast('材料不够。'); return; }
     pay(r.cost);
-    busyAction((atStove ? '炉灶：' : '合成：') + r.name, r.time, () => {
-      for (const [k, v] of Object.entries(r.out)) S.inv[k] += v;
-      const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
-      lootPopup(atStove ? '炉灶制作' : '工作台合成', Object.entries(r.out).map(([k, v]) => ({ item: k, n: v })));
-      log(atStove ? `在炉灶上做好 ${out}。` : `在工作台做出 ${out}。`, 'good');
-    });
+    // 成品即时入账：避免读档/中断后"扣了材料却没拿到成品"
+    for (const [k, v] of Object.entries(r.out)) S.inv[k] += v;
+    const out = Object.entries(r.out).map(([k, v]) => `${ITEMS[k].name}×${v}`).join('、');
+    lootPopup(atStove ? '炉灶制作' : '工作台合成', Object.entries(r.out).map(([k, v]) => ({ item: k, n: v })));
+    log(atStove ? `在炉灶上做好 ${out}。` : `在工作台做出 ${out}。`, 'good');
+    busyAction((atStove ? '炉灶：' : '合成：') + r.name, r.time, () => { renderAll(); }, '成品已入账 · 收尾中');
+    save();
   }
 
   function consume(item) {
@@ -1463,10 +1466,10 @@
 
   function rest() {
     if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
-    busyAction('闭眼歇一会儿', 40, () => {
-      S.vitals.energy = clamp(S.vitals.energy + 45, 0, 100);
-      log('靠在椅子上眯了会儿，体力回来了些。');
-    });
+    S.vitals.energy = clamp(S.vitals.energy + 45, 0, 100);
+    log('靠在椅子上眯了会儿，体力回来了些。');
+    busyAction('闭眼歇一会儿', 40, () => { renderAll(); }, '体力已恢复 · 稍作休整');
+    save();
   }
 
   function repair() {
@@ -1475,10 +1478,11 @@
     const cost = { wood: 2, metal: 1 };
     if (!canAfford(cost)) { toast('修理需要 木材×2、金属×1'); return; }
     pay(cost);
-    busyAction('抢修门窗', 30, () => {
-      S.doorHP = doorMaxHP();
-      log('把松动的木板重新钉死，门窗耐久恢复。', 'good');
-    });
+    // 耐久即时恢复：避免读档后"扣了木材金属却没修成"
+    S.doorHP = doorMaxHP();
+    log('把松动的木板重新钉死，门窗耐久恢复。', 'good');
+    busyAction('抢修门窗', 30, () => { renderAll(); }, '门窗已修好 · 收尾中');
+    save();
   }
 
   function toggleGen() {
@@ -2075,7 +2079,7 @@
       const leftMin = Math.ceil(S.busy.remain);
       $('busy-bar-label').textContent = '正在：' + S.busy.label;
       $('busy-bar-pct').textContent = pct + '%';
-      $('busy-bar-left').textContent = `还剩 ${leftMin} 分钟 · ${S.busy.note || '完成后自动入账'}`;
+      $('busy-bar-left').textContent = `还剩 ${leftMin} 分钟 · ${S.busy.note || '进行中'}`;
       $('busy-bar-fill').style.width = pct + '%';
       busyBar.classList.remove('hidden');
     } else {
