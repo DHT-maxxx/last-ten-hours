@@ -1619,6 +1619,7 @@
     S.speed = 0;
     modalLocked = true;
     renderHunt();
+    if (bagCap < 6) toast('仓库只剩 ' + Math.max(0, capacity() - usedCap()) + ' 格空位，先吃喝消耗或搭储物货架，不然搜到的东西带不回来');
     SFX.event();
   }
 
@@ -1629,7 +1630,7 @@
   }
   function canTakeSpot(s) {
     const h = huntState;
-    if (!h || s.kind === 'empty') return false;
+    if (!h || s.kind === 'empty' || s.taken) return false;
     if (h.isSweep) return s.cost <= S.cash - h.spent && s.n <= capacity() - usedCap();
     return s.n <= h.bagCap - h.bagUsed;
   }
@@ -1652,18 +1653,16 @@
       const bargainTxt = s.bargain ? `<span class="hunt-bargain">清仓 ${Math.round(s.bargain * 10)}折</span>` : '';
       const costTxt = h.isSweep ? `<span class="hunt-cost">¥${s.cost}</span>` : '';
       if (s.taken) {
-        return s.skipped
-          ? `<div class="hunt-cell revealed skipped"><span class="hunt-ico">🙈</span><span class="hunt-nm">${s.name}</span><span class="hunt-q">已放弃</span></div>`
-          : `<div class="hunt-cell revealed taken"><span class="hunt-ico">${it.short}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bargainTxt}${bonusTxt}${riskTxt}${costTxt}</div>`;
+        return `<div class="hunt-cell revealed taken"><span class="hunt-ico">${it.short}</span><span class="hunt-nm">${s.name}</span><span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bargainTxt}${bonusTxt}${riskTxt}${costTxt}<div class="hunt-cell-btns"><button class="hunt-drop" data-drop="${i}">放下</button></div></div>`;
       }
       const can = canTakeSpot(s);
-      return `<div class="hunt-cell revealed loot">
+      return `<div class="hunt-cell revealed loot${s.skipped ? ' skipped' : ''}">
         <span class="hunt-ico" style="color:${it.color}">${it.short}</span>
         <span class="hunt-nm">${s.name}</span>
         <span class="hunt-q" style="color:${it.color}">${it.name}×${s.n}</span>${bargainTxt}${bonusTxt}${riskTxt}${costTxt}
         <div class="hunt-cell-btns">
-          <button class="hunt-take" data-take="${i}" ${can ? '' : 'disabled'}>${can ? '拿走' : (h.isSweep ? '钱/仓库不够' : '背包放不下')}</button>
-          <button class="hunt-drop" data-drop="${i}">放弃</button>
+          <button class="hunt-take" data-take="${i}" ${can ? '' : 'disabled'}>${can ? (s.skipped ? '重新拿走' : '拿走') : (h.isSweep ? '钱/仓库不够' : '空间不够')}</button>
+          ${s.skipped ? '' : `<button class="hunt-drop" data-drop="${i}">放弃</button>`}
         </div>
       </div>`;
     }).join('');
@@ -1673,11 +1672,11 @@
     const left = h.spots.filter(s => !s.revealed).length;
     const free = huntFree();
     const head = h.isSweep
-      ? `手提 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash - h.spent)}` : `背包 ${h.bagUsed}/${h.bagCap} 格`;
+      ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash - h.spent)}` : `背包 ${h.bagUsed}/${h.bagCap} 格（受仓库剩余空间限制）`;
     showModal(`
       <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
       <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
-      <p class="quote">${h.isSweep ? '货架一格格翻过去，可能撞上被抢空的柜台、折价清仓，或在夹层翻出紧俏零碎 —— 现金和仓库决定了你的上限。' : '背包就这么大，翻出来的东西得挑着带。越往里翻，收获越多，动静也越大。'}</p>
+      <p class="quote">${h.isSweep ? '货架一格格翻过去，翻到的东西会自动装包（点「放下」即可不买），可能撞上被抢空的柜台、折价清仓或夹层惊喜 —— 现金和仓库决定了上限。' : '翻到的东西会自动装进背包；装不下或想腾格子换别的，点「放下」就好。越往里翻，收获越多，动静也越大。'}</p>
       <div class="hunt-meta"><span>${head}</span><span>还有 ${left} 处未翻</span></div>
       <div class="hunt-grid">${spotsHTML}</div>
       <div class="hunt-bag"><div class="hunt-bag-title">背包 / 本趟收获${h.isSweep ? ` · 剩余可拿 ${free}` : ''}</div><div class="loot-pop-list">${bagTags}</div></div>
@@ -1721,6 +1720,15 @@
       } else {
         SFX.loot();
       }
+      // 翻到即自动装包：不再要求逐格再点「拿走」，避免「明明翻到了、收工却空手」
+      if (canTakeSpot(s)) {
+        s.taken = true;
+        h.bagUsed += s.n;
+        h.spent += s.cost || 0;
+        h.bag.push({ item: s.item, n: s.n, cost: s.cost || 0 });
+      } else {
+        toast((h.isSweep ? '现金或仓库空间不够，' : '背包/仓库空间不够，') + ITEMS[s.item].name + '×' + s.n + ' 没能带走');
+      }
     }
     renderHunt();
   }
@@ -1743,8 +1751,18 @@
     const h = huntState;
     if (!h || h.done) return;
     const s = h.spots[i];
-    if (!s || !s.revealed || s.taken) return;
-    s.taken = true; s.skipped = true; // 标记为已放弃
+    if (!s || !s.revealed) return;
+    if (s.taken) {
+      // 从背包放下、腾出格子给后面的物资
+      s.taken = false;
+      s.skipped = true;
+      h.bagUsed -= s.n;
+      h.spent -= s.cost || 0;
+      const bi = h.bag.findIndex(b => b.item === s.item && b.n === s.n && b.cost === (s.cost || 0));
+      if (bi >= 0) h.bag.splice(bi, 1);
+    } else {
+      s.skipped = true; // 明确不要这一格
+    }
     renderHunt();
   }
 
@@ -1775,10 +1793,12 @@
       S.pressure = clamp(S.pressure + noise, 0, pressureCap());
       if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
       if (gains.length) lootPopup(loc.name + '带回', gains);
-      const desc = h.dmg > 0
+      const missed = h.spots.filter(s => s.kind !== 'empty' && !s.taken).length;
+      let desc = h.dmg > 0
         ? `翻找时受了伤（生命 -${h.dmg}），动静也招来些东西（尸压 +${noise}），好歹带回了 ${summary || '一点零碎'}。`
         : deep ? `一路翻到最里间，背回 ${summary || '空手一趟'}（尸压 +${noise}）。`
           : `贴着墙根翻了几处，带回 ${summary || '空手一趟'}（尸压 +${noise}）。`;
+      if (missed > 0) desc += `（另有 ${missed} 处翻到的物资装不下或放弃了）`;
       log(`【搜刮·${loc.name}】${desc}`, h.dmg > 0 ? 'warn' : 'good');
       toast(desc);
       checkGoals();

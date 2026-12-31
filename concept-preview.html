@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>避难所剖面概念 · 动态预览</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b0908;color:#e8ddd0;font-family:"Microsoft YaHei",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px 14px 26px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
+  .bar button{background:#241d18;border:1px solid #4a3a2c;color:#d7c6b2;padding:7px 15px;border-radius:6px;font-size:14px;cursor:pointer;transition:.15s}
+  .bar button:hover{border-color:#c98a4a;color:#ffd9a8}
+  .bar button.on{background:#7a4a22;border-color:#d99a52;color:#fff2de;box-shadow:0 0 12px rgba(217,154,82,.35)}
+  .stage{position:relative;width:min(1080px,100%);aspect-ratio:3/2;border:1px solid #2a221c;border-radius:8px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+  .stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .tag{position:absolute;left:14px;top:12px;background:rgba(12,9,7,.66);border:1px solid rgba(200,150,90,.35);padding:6px 11px;border-radius:5px;font-size:13px;color:#f0d6b0;letter-spacing:.5px;backdrop-filter:blur(3px)}
+  .hint{max-width:1080px;margin-top:12px;font-size:13px;color:#9c8d7e;line-height:1.7;text-align:center}
+  .hint b{color:#d9a86c}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button data-mode="prep" class="on">准备期 · 阴冷废墟</button>
+  <button data-mode="disaster">灾变 · 火海尸潮</button>
+  <button data-mode="storm">灾变 · 暴雨</button>
+  <button data-mode="fortified">加固 · 高压尸群</button>
+</div>
+<div class="stage" id="stage">
+  <img src="assets/concept-shelter.png" alt="避难所剖面概念">
+  <canvas id="cv" width="1080" height="720"></canvas>
+  <div class="tag" id="tag">准备期 · 距灾变 10 小时</div>
+</div>
+<div class="hint">按你给的概念做的<b>剖面式避难所</b>：左室内暖光堡垒、右侧横木栅栏、外面废墟城市一眼看全。动态叠加了<b>板缝斜射光柱、浮尘、吊灯呼吸、室外雨、尸影与灾变火光</b>——雨只下室外，屋里干爽。觉得这个方向对的话，我再把它完整接进游戏（门窗四阶段、室内设施升级、点击热区、猫眼窥视全部适配到这套剖面）。</div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=1080,H=720;
+let mode='prep',now=0;
+const tag=document.getElementById('tag');
+const TAGS={
+  prep:'准备期 · 距灾变 10 小时',
+  disaster:'灾变 · 血月火海 · 尸群聚集',
+  storm:'灾变 · 暴雨雷暴（雨只下室外）',
+  fortified:'加固 · 尸压高涨 · 贴板尸影'
+};
+function setMode(m){
+  if(!TAGS[m])return;
+  mode=m;tag.textContent=TAGS[m];
+  document.querySelectorAll('.bar button').forEach(x=>x.classList.toggle('on',x.dataset.mode===m));
+}
+document.querySelectorAll('.bar button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+const qm=new URLSearchParams(location.search).get('m');
+if(qm)setMode(qm);
+function hash(n){return (Math.sin(n*127.1+311.7)*43758.5453)%1<0?(Math.sin(n*127.1+311.7)*43758.5453)%1+1:(Math.sin(n*127.1+311.7)*43758.5453)%1}
+function h(n){const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+// 右侧室外多边形（破墙之外），雨/尸影/火光严格裁在这里
+function outsideClip(c){
+  c.beginPath();
+  c.moveTo(730,0);c.lineTo(W,0);c.lineTo(W,700);c.lineTo(790,700);
+  c.lineTo(760,620);c.lineTo(742,520);c.lineTo(735,420);c.lineTo(732,300);
+  c.lineTo(728,180);c.lineTo(732,90);c.closePath();c.clip();
+}
+// 横木栅栏缝隙（透光的水平缝），光柱从这些缝斜射进室内
+const SLITS=[[0.20,0.020],[0.25,0.022],[0.30,0.024],[0.35,0.024],[0.40,0.026],[0.45,0.026],[0.50,0.028],[0.56,0.026],[0.62,0.024]];
+function frame(){
+  now+=16;
+  ctx.clearRect(0,0,W,H);
+  const disaster=mode!=='prep';
+  const storm=mode==='storm';
+  const fortified=mode==='fortified';
+  const fire=disaster?0.75:0;
+
+  // 1) 吊灯暖光呼吸（屋里）
+  const fl=0.92+0.08*Math.sin(now*0.0035);
+  ctx.save();ctx.globalCompositeOperation='screen';
+  const lg=ctx.createRadialGradient(216,150,10,216,150,300);
+  lg.addColorStop(0,`rgba(255,175,80,${0.24*fl})`);
+  lg.addColorStop(0.5,`rgba(240,140,60,${0.09*fl})`);
+  lg.addColorStop(1,'rgba(240,140,60,0)');
+  ctx.fillStyle=lg;ctx.fillRect(0,0,720,720);
+  ctx.restore();
+
+  // 2) 板缝斜射光柱（从栅栏缝斜落到室内地板），灾变时偏火橙
+  ctx.save();ctx.globalCompositeOperation='screen';
+  const col=disaster?[255,132,66]:[216,228,240];
+  for(const [fy,fh] of SLITS){
+    const sy=fy*H,sh=fh*H;
+    const x0=555+(0.4-fy)*30;
+    const grad=ctx.createLinearGradient(x0,sy,x0-180,610);
+    const a=(disaster?0.08:0.065)*(0.85+0.15*Math.sin(now*0.002+fy*8));
+    grad.addColorStop(0,`rgba(${col},${a})`);
+    grad.addColorStop(0.6,`rgba(${col},${a*0.4})`);
+    grad.addColorStop(1,`rgba(${col},0)`);
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.moveTo(x0-25,sy);ctx.lineTo(x0+40,sy+sh*0.5);
+    ctx.lineTo(x0-120,610);ctx.lineTo(x0-230,610);
+    ctx.closePath();ctx.fill();
+  }
+  ctx.restore();
+
+  // 3) 浮尘颗粒（沿光柱缓慢漂浮）
+  ctx.save();
+  for(let i=0;i<34;i++){
+    const t=(now*0.00006+h(i*3.1))%1;
+    const x=560-t*200+(h(i*7.3)-0.5)*110;
+    const y=150+t*470+(h(i*5.7)-0.5)*60;
+    const a=(0.10+h(i*2.3)*0.22)*(1-t*0.5);
+    ctx.fillStyle=disaster?`rgba(255,196,140,${a})`:`rgba(235,238,242,${a})`;
+    ctx.beginPath();ctx.arc(x,y,0.7+h(i*9.1)*1.4,0,7);ctx.fill();
+  }
+  ctx.restore();
+
+  // 4) 室外天光 / 火海翻涌（只裁室外）
+  ctx.save();outsideClip(ctx);ctx.globalCompositeOperation='screen';
+  const flick=0.6+0.4*Math.sin(now*0.004)*Math.sin(now*0.009+1);
+  if(disaster){
+    const sg=ctx.createLinearGradient(0,0,0,520);
+    sg.addColorStop(0,`rgba(150,40,32,${0.22+0.10*flick})`);
+    sg.addColorStop(0.6,`rgba(230,96,44,${0.18+0.14*flick})`);
+    sg.addColorStop(1,'rgba(110,32,24,0.06)');
+    ctx.fillStyle=sg;ctx.fillRect(720,0,360,560);
+    for(let i=0;i<26;i++){
+      const ex=735+h(i*4.3)*340, ey=((now*0.03*(0.5+h(i))+h(i*7.1)*520)%520);
+      ctx.fillStyle=`rgba(255,${140+h(i*3)*60},70,${0.28*(1-ey/560)})`;
+      ctx.beginPath();ctx.arc(ex,ey,0.8+h(i*5)*1.6,0,7);ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 5) 室外尸影（废墟里缓慢移动的剪影，加固/灾变更多）
+  ctx.save();outsideClip(ctx);
+  const zn=fortified?11:disaster?7:2;
+  for(let i=0;i<zn;i++){
+    const depth=h(i*3.7);
+    const bx=770+h(i*5.3)*290;
+    const drift=Math.sin(now*0.0005*(0.6+h(i))+i*2)*14;
+    const x=clamp(bx+drift,752,1065);
+    const y=420+depth*165;
+    const s=0.6+depth*0.75;
+    const sway=Math.sin(now*0.003+i)*2*s;
+    const alpha=(disaster?0.72:0.45)*(0.55+depth*0.45);
+    ctx.fillStyle=`rgba(${disaster?26:34},${disaster?16:32},${disaster?16:32},${alpha})`;
+    ctx.beginPath();ctx.ellipse(x+sway*0.3,y-11*s,4.2*s,11*s,0.1,0,7);ctx.fill();
+    ctx.beginPath();ctx.arc(x+sway*0.5,y-24*s,4*s,0,7);ctx.fill();
+    // 前伸双臂
+    ctx.strokeStyle=`rgba(${disaster?26:34},${disaster?16:32},${disaster?16:32},${alpha})`;
+    ctx.lineWidth=2.2*s;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(x,y-15*s);ctx.lineTo(x-5*s+sway,y-20*s);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x,y-15*s);ctx.lineTo(x+6*s+sway,y-18*s);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-1,y);ctx.lineTo(x-2+sway,y+9*s);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x+1,y);ctx.lineTo(x+2-sway,y+9*s);ctx.stroke();
+    if(disaster){
+      ctx.strokeStyle=`rgba(255,130,66,${0.25+0.3*flick})`;ctx.lineWidth=0.8;
+      ctx.beginPath();ctx.arc(x+sway*0.5,y-24*s,4*s,Math.PI*0.85,Math.PI*1.9);ctx.stroke();
+    }
+  }
+  // 加固高压：贴着栅栏拍板的尸脸/手掌
+  if(fortified){
+    for(const [cx,cy,k] of [[556,205,0],[572,330,1]]){
+      const pulse=0.92+0.08*Math.sin(now*0.003+k);
+      ctx.fillStyle='rgba(20,13,13,0.72)';
+      ctx.beginPath();ctx.ellipse(cx,cy,10*pulse,13*pulse,0,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,70,50,0.85)';
+      ctx.beginPath();ctx.arc(cx-3.4,cy-2,1.3,0,7);ctx.arc(cx+3.4,cy-2,1.3,0,7);ctx.fill();
+      ctx.strokeStyle='rgba(255,120,60,0.5)';ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.ellipse(cx+14,cy+8,4,5.5,0,0,7);ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 6) 雨：只下室外（右侧室外区），屋里绝不落雨
+  if(storm){
+    ctx.save();outsideClip(ctx);
+    for(let i=0;i<170;i++){
+      const spd=0.9+h(i*4.3)*0.55,len=16+h(i*2.9)*14;
+      const y=((now*spd+h(i*5.1)*(H+40))%(H+40))-20;
+      const x=730+((h(i*9.7)*360+now*0.22)%360);
+      ctx.strokeStyle=`rgba(186,210,236,${(0.22+h(i*3.1)*0.22)})`;
+      ctx.lineWidth=0.9;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-4,y+len);ctx.stroke();
+    }
+    ctx.fillStyle='rgba(20,32,48,0.14)';ctx.fillRect(720,0,360,700);
+    ctx.restore();
+    // 闪电偶尔照亮室外
+    const slot=Math.floor(now/1700),lh=h(slot*13.7);
+    if(lh>0.62&&(now%1700)<60){
+      ctx.save();outsideClip(ctx);
+      ctx.fillStyle='rgba(200,222,255,0.3)';ctx.fillRect(720,0,360,700);
+      ctx.restore();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
