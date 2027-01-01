@@ -714,6 +714,21 @@ body[data-phase="disaster"] .scene-caption {
 .modal-card.hunt { border-color: rgba(245,173,82,.45); }
 .hunt-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: var(--mono); margin: 10px 0 8px; }
 .hunt-meta span:first-child { color: var(--amber); }
+.hunt-gear { font-size: 11px; color: #9cc89a; margin: -2px 0 8px; }
+
+/* 随行装备：出门前勾选 */
+.gear-on-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+.gear-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 7px;
+  background: rgba(255,255,255,.03); border: 1px solid var(--line); color: var(--muted);
+  font-size: 12px; cursor: pointer; transition: all .14s;
+}
+.gear-toggle:hover { border-color: var(--amber-deep); color: var(--text); }
+.gear-toggle.on { background: rgba(116,193,122,.12); border-color: rgba(116,193,122,.5); color: var(--text); }
+.gear-toggle .g-ico { font-size: 14px; }
+.gear-toggle .g-nm { font-weight: 600; }
+.gear-toggle .g-st { font-size: 10px; color: var(--muted); }
+.gear-toggle.on .g-st { color: #8fd18f; }
 .hunt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .hunt-cell {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;

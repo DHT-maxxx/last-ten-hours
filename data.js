@@ -162,6 +162,19 @@ const BUILDINGS = [
   }
 ];
 
+/* 随身装备：在工作台一次性打造、永久拥有（无耐久、不占仓库格），出门前在搜刮页勾选携带 */
+const GEAR = [
+  { id: 'gloves', icon: '🧤', name: '防割手套', cost: { metal: 3, parts: 2 }, time: 20,
+    effect: '翻找划伤免疫（不再掉血）',
+    desc: '厚帆布内衬铁皮的旧手套。翻箱倒柜时划破手是常事，戴上它就能放心往里摸。' },
+  { id: 'torch', icon: '🔦', name: '强光手电', cost: { parts: 3, battery: 2 }, time: 20,
+    effect: '深搜多翻 2 处 · 夹层惊喜更多 · 但动静大（尸压 +6）',
+    desc: '光束能照到货架最里层，多翻出两处物资、更容易发现夹层；只是光柱太晃眼，容易招来外面的东西。' },
+  { id: 'mask', icon: '😷', name: '防毒面具', cost: { metal: 4, parts: 2, meds: 1 }, time: 25,
+    effect: '腐雾词条尸压抬升减半 · 搜刮惊动尸群减半',
+    desc: '滤罐还能用几回。腐雾天呼吸发沉、翻找的响动也传得远，戴上它能压下一大半。' }
+];
+
 /* 合成配方：station 区分「工作台 bench」与「炉灶 stove」两个站点 */
 const RECIPES = [
   // 工作台：打造 / 装配 / 拆解类

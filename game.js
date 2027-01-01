@@ -402,6 +402,8 @@
       survivor: null,
       radioChain: 0,
       goalsDone: [],
+      gear: {},                // 已打造的随身装备 { gloves:1, torch:1, mask:1 }（永久拥有）
+      gearOn: {},              // 出门勾选携带的装备 { gloves:1, ... }（0/1）
       craftStation: 'bench',   // bench 工作台 | stove 炉灶
       chore: null,             // 当前挂起的应急小活儿 { id, at }（灾变后场景气泡）
       choreStreak: 0,          // 连续完成应急小活儿次数
@@ -638,7 +640,8 @@
     const survRelief = S.survivor ? 14 : 0;
     // 夜间威胁随天数递增：第 1 夜温和（留给上手），之后逐夜收紧；第 5/7 夜会压过满防御，逼你亲手守门
     const nightBonus = night ? (nightIndex === 0 ? 4 : 10 + Math.min(S.endless ? 1e9 : 30, (nightIndex - 1) * 5)) : 0;
-    const modTarget = mod ? (mod.target + (mod.waveAdd || 0)) : 0;
+    let modTarget = mod ? (mod.target + (mod.waveAdd || 0)) : 0;
+    if (mod && mod.id === 'fog' && gearOn('mask')) modTarget = Math.round(modTarget / 2);
     const rawTarget = 8 + days * 9 + nightBonus + noise + wave - trapsDefense() - survRelief + modTarget;
     const target = clamp(rawTarget, 0, S.endless ? pressureCap() : 145);
     S.pressure += (target - S.pressure) * Math.min(1, 0.012 * step);
@@ -1456,6 +1459,34 @@
     save();
   }
 
+  // 随身装备：永久拥有，出门前可勾选携带（gearOn）；效果仅在携带时生效
+  function hasGear(id) { return !!(S.gear && S.gear[id]); }
+  function gearOn(id) { return hasGear(id) && !(S.gearOn && S.gearOn[id] === 0); }
+  function toggleGear(id) {
+    if (!hasGear(id)) return;
+    S.gearOn = S.gearOn || {};
+    S.gearOn[id] = gearOn(id) ? 0 : 1;
+    const g = GEAR.find(x => x.id === id);
+    toast(`${g.icon} ${g.name}：${gearOn(id) ? '出门携带' : '留在屋里'}`);
+    renderPanel();
+    save();
+  }
+  function makeGear(id) {
+    if (S.busy) { toast('手头还有事没做完：' + S.busy.label); return; }
+    const g = GEAR.find(x => x.id === id);
+    if (!g || hasGear(id)) return;
+    if (!S.build.workbench) { toast('先在工作台打造：去「建造」里造一张工作台。'); return; }
+    if (!canAfford(g.cost)) { toast('材料不够，先去采购或拆解零件。'); return; }
+    pay(g.cost);
+    S.gear[id] = 1;
+    S.gearOn[id] = 1;
+    log(`【随身装备】在工作台做好${g.icon} ${g.name}：${g.effect}（出门前可在搜刮页勾选是否携带）。`, 'good');
+    toast(`${g.icon} ${g.name} 已做好：${g.effect}`);
+    busyAction('打造：' + g.name, g.time, () => { renderAll(); }, '装备已到手 · 收尾中');
+    renderPanel();
+    save();
+  }
+
   function consume(item) {
     const v = S.vitals;
     if ((S.inv[item] || 0) <= 0) { toast('没有' + ITEMS[item].name + '了'); return; }
@@ -1559,13 +1590,16 @@
     { name: '货架顶层', icon: '📦' }, { name: '柜台抽屉', icon: '🗄' },
     { name: '仓库角落', icon: '🧰' }, { name: '收银台后', icon: '🧾' },
     { name: '靠墙纸箱', icon: '📚' }, { name: '里间储物', icon: '🚪' },
-    { name: '冷柜深处', icon: '🧊' }, { name: '货架底层', icon: '🗃' }
+    { name: '冷柜深处', icon: '🧊' }, { name: '货架底层', icon: '🗃' },
+    { name: '后门储物间', icon: '🚪' }, { name: '天花板夹层', icon: '🔩' }
   ];
 
   function openHunt(mode, loc, deep) {
     const isSweep = mode === 'sweep';
     const pool = Object.keys(isSweep ? loc.price : loc.haul);
-    const spotCount = isSweep ? 6 : (deep ? 7 : 5);
+    // 强光手电：仅外出深搜生效，多翻 2 处 + 夹层惊喜概率提高，但动静更大
+    const torch = !isSweep && deep && gearOn('torch');
+    const spotCount = isSweep ? 6 : (deep ? (torch ? 9 : 7) : 5);
     const names = HUNT_SPOTS.slice().sort(() => Math.random() - 0.5);
     // 物品轮转分配，保证每类主打物资都有机会出现；再随机打乱顺序
     const items = [];
@@ -1609,8 +1643,8 @@
         n = deep ? Math.round(n * 1.5) : Math.max(lo, Math.round(n * 0.8));
         if (n <= 0) { s.kind = 'empty'; return s; }
         s.n = n;
-        // 夹层惊喜：偶尔翻出额外紧俏物
-        if (Math.random() < (deep ? 0.24 : 0.13)) {
+        // 夹层惊喜：偶尔翻出额外紧俏物（手电照得更亮，更容易发现）
+        if (Math.random() < (deep ? 0.24 : 0.13) + (torch ? 0.15 : 0)) {
           s.bonus = { item: pick(['battery', 'parts', 'molotov', 'meds', 'seeds']), n: 1 };
         }
         // 翻找风险：划伤 / 惊动尸群
@@ -1681,14 +1715,17 @@
       : '<span class="hunt-empty-bag">还没往背包里装东西</span>';
     const left = h.spots.filter(s => !s.revealed).length;
     const free = huntFree();
+    const activeGear = !h.isSweep ? GEAR.filter(g => gearOn(g.id) && !(g.id === 'torch' && !h.deep)).map(g => `${g.icon}${g.name}`) : [];
     const head = h.isSweep
       ? `已装 ${h.bagUsed} 格 · 现金 ¥${Math.floor(S.cash)}`
       : `背包 ${h.bagUsed}/${h.bagCap} 格 · 随身口袋 Lv.${S.build.pack || 0}（上限 ${packCarry(h.deep)}，且受仓库剩余空间限制）`;
+    const gearLine = activeGear.length ? `<div class="hunt-gear">本趟随行：${activeGear.join(' · ')}</div>` : '';
     showModal(`
       <div class="evt-icon">${h.isSweep ? '🛒' : '🎒'}</div>
       <h2>${h.isSweep ? '扫货 · ' : '搜刮 · '}${h.loc.name}</h2>
       <p class="quote">${h.isSweep ? '货架一格格翻过去，翻到的东西会自动装包（点「放下」即可不买），可能撞上被抢空的柜台、折价清仓或夹层惊喜 —— 现金和仓库决定了上限。' : '翻到的东西会自动装进背包；装不下或想腾格子换别的，点「放下」就好。越往里翻，收获越多，动静也越大。'}</p>
       <div class="hunt-meta"><span>${head}</span><span>还有 ${left} 处未翻</span></div>
+      ${gearLine}
       <div class="hunt-grid">${spotsHTML}</div>
       <div class="hunt-bag"><div class="hunt-bag-title">背包 / 本趟收获${h.isSweep ? ` · 剩余可拿 ${free}` : ''}</div><div class="loot-pop-list">${bagTags}</div></div>
       <div class="modal-actions">
@@ -1755,14 +1792,20 @@
         log(`【${h.loc.name}】在${s.name}翻出夹层：${ITEMS[s.bonus.item].name}×${s.bonus.n}！`, 'good');
       }
       if (s.risk === 'hurt') {
-        const dmg = Math.round(rnd(6, 11) + (h.loc.risk || 0) * 2);
-        h.dmg += dmg;
-        toast(`在${s.name}翻找时划伤了手（生命 -${dmg}）`);
-        SFX.breach();
+        if (gearOn('gloves')) {
+          toast(`🧤 防割手套挡住了${s.name}的利边，手没划破`);
+          SFX.loot();
+        } else {
+          const dmg = Math.round(rnd(6, 11) + (h.loc.risk || 0) * 2);
+          h.dmg += dmg;
+          toast(`在${s.name}翻找时划伤了手（生命 -${dmg}）`);
+          SFX.breach();
+        }
       } else if (s.risk === 'noise') {
-        const nz = 6 + Math.round(rnd(0, 6));
+        let nz = 6 + Math.round(rnd(0, 6));
+        if (gearOn('mask')) nz = Math.ceil(nz / 2);
         h.noise += nz;
-        toast(`翻${s.name}的动静引来了游荡者（尸压 +${nz}）`);
+        toast(`翻${s.name}的动静引来了游荡者（尸压 +${nz}${gearOn('mask') ? ' · 😷面具压低了响动' : ''}）`);
         SFX.wave();
       } else {
         SFX.loot();
@@ -1819,7 +1862,8 @@
       log(`从${loc.name}翻找搬回 ${summary || '空手一趟'}，花去 ¥${totalCost}。`, gains.length ? 'good' : '');
     } else {
       S.vitals.energy = clamp(S.vitals.energy - loc.energy, 0, 100);
-      const noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise;
+      let noise = (loc.noise || 0) + (deep ? 8 : 0) + h.noise + (deep && gearOn('torch') ? 6 : 0);
+      if (gearOn('mask')) noise = Math.round(noise * 0.6);
       S.pressure = clamp(S.pressure + noise, 0, pressureCap());
       if (h.dmg > 0) S.vitals.health = clamp(S.vitals.health - h.dmg, 0, 100);
       if (gains.length) lootPopup(loc.name + '带回', gains);
@@ -2242,6 +2286,18 @@
           <div class="card-desc" style="color:var(--muted)">耗时 ${loc.time}分 · 体力 -${loc.energy} · 尸压 +${loc.noise}~${loc.noise + 6}</div>
         </div>`;
       }
+      const ownedGear = GEAR.filter(g => hasGear(g.id));
+      if (ownedGear.length) {
+        h += `<div class="card"><div class="card-title">🎒 随行装备 <span class="tag">出门前勾选</span></div>
+          <div class="gear-on-list">${ownedGear.map(g => `<button class="gear-toggle ${gearOn(g.id) ? 'on' : ''}" data-gear-on="${g.id}" title="${g.effect}">
+            <span class="g-ico">${g.icon}</span><span class="g-nm">${g.name}</span><span class="g-st">${gearOn(g.id) ? '✓ 带上' : '留屋里'}</span>
+          </button>`).join('')}</div>
+          <div class="card-desc" style="color:var(--muted)">${ownedGear.filter(g => gearOn(g.id)).map(g => g.icon + ' ' + g.effect).join(' · ') || '都没带，轻装出门'}</div>
+        </div>`;
+      } else {
+        h += `<div class="card"><div class="card-title">🎒 随行装备</div>
+          <div class="card-desc" style="color:var(--muted)">还没有装备。去「合成 → 工作台」打造防割手套、强光手电、防毒面具，出门前可勾选携带。</div></div>`;
+      }
       h += `<div class="card"><div class="card-title">目标进度</div><div class="card-desc" id="goals-inline">${goalsInlineHTML()}</div></div>`;
       return h;
     }
@@ -2328,6 +2384,21 @@
           <button class="act-btn" data-craft="${r.id}" ${(reqOK && canAfford(r.cost) && !S.busy) ? '' : 'disabled'}>${isStove ? '开火' : '合成'}</button></div>
       </div>`;
     }
+    if (!isStove) {
+      h += `<div class="panel-head" style="margin-top:14px"><h2>随身装备</h2><span>做好永久拥有 · 出门前勾选携带</span></div>
+        <div class="hint">一次性打造，不占仓库格、不会磨损。做好后到「采购 / 外出搜刮」页勾选要带哪几件，效果直接作用于翻箱与尸潮词条。</div>`;
+      for (const g of GEAR) {
+        const owned = hasGear(g.id);
+        h += `<div class="card" data-gear-card="${g.id}">
+          <div class="card-top"><div class="card-title">${g.icon} ${g.name}<span class="tag">${g.time}分钟</span></div>${owned ? '<span class="tag good">已拥有</span>' : ''}</div>
+          <div class="card-desc">${g.desc}</div>
+          <div class="card-desc" style="color:var(--text)">效果：<b>${g.effect}</b></div>
+          ${owned ? `<div class="card-foot"><span class="tag good">${gearOn(g.id) ? '出门默认携带' : '已留在屋里'}</span></div>`
+            : `<div class="card-foot"><div class="costs">${costText(g.cost)}</div>
+              <button class="act-btn" data-gear="${g.id}" ${(canAfford(g.cost) && !S.busy) ? '' : 'disabled'}>打造</button></div>`}
+        </div>`;
+      }
+    }
     return h;
   }
 
@@ -2358,8 +2429,10 @@
     window.addEventListener('pointerup', () => { panelPointerDown = false; });
     window.addEventListener('pointercancel', () => { panelPointerDown = false; });
     body.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft],[data-scout],[data-station]');
+      const el = e.target.closest('[data-buy],[data-sweep],[data-build],[data-craft],[data-goto-craft],[data-scout],[data-station],[data-gear],[data-gear-on]');
       if (!el || !body.contains(el)) return;
+      if (el.dataset.gearOn) { toggleGear(el.dataset.gearOn); return; }
+      if (el.dataset.gear) { makeGear(el.dataset.gear); return; }
       if (el.dataset.station) {
         S.craftStation = el.dataset.station === 'stove' ? 'stove' : 'bench';
         renderPanel();
@@ -2541,6 +2614,9 @@
       if (f.allyRepair === undefined) f.allyRepair = 0;
       if (f.allyGuard === undefined) f.allyGuard = 0;
       if (S.build.pack === undefined) S.build.pack = 0;
+      if (!S.gear) S.gear = {};
+      if (!S.gearOn) S.gearOn = {};
+      for (const g of GEAR) if (S.gear[g.id] && S.gearOn[g.id] === undefined) S.gearOn[g.id] = 1;
       if (S.chore === undefined) S.chore = null;
       if (S.choreStreak === undefined) S.choreStreak = 0;
       if (S.survivor === undefined) S.survivor = null;
